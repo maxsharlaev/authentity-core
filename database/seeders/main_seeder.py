@@ -25,13 +25,31 @@ async def run_seed(session: AsyncSession) -> None:
     print("Starting database seeding...")
     print("=" * 60)
 
-    # 1. Seed projects
+    # 1. Seed projects (without owners first)
     project_seeder = ProjectSeeder(session)
     projects = await project_seeder.seed()
 
     # 2. Seed users
     user_seeder = UserSeeder(session, projects)
     users = await user_seeder.seed()
+
+    # 3. Update projects with owners (after users are created)
+    from database.models import Project
+    from sqlalchemy import select, update
+    
+    # Get zero users (potential owners)
+    zero_users = [u for u in users if u.project_id is None]
+    
+    # Update first two projects with owners
+    if zero_users and len(projects) >= 2:
+        for i in range(min(2, len(zero_users))):
+            stmt = update(Project).where(Project.ID == projects[i].ID).values(owner_id=zero_users[i].ID)
+            await session.execute(stmt)
+        
+        await session.commit()
+        # Refresh projects to get updated owner_id
+        for project in projects[:2]:
+            await session.refresh(project)
 
     # 3. Seed user to project relationships
     user_to_project_seeder = UserToProjectSeeder(session, users, projects)

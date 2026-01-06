@@ -24,3 +24,4 @@ cd "$PROJECT_ROOT"
 # Run Python script with all arguments
 echo "Running database reset script..."
 python scripts/reset_db.py "$@"
+

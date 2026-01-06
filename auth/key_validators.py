@@ -88,6 +88,14 @@ async def validate_project_key(
             headers={"WWW-Authenticate": "Bearer"},
         )
     
+    # Check if project is active
+    if not project.active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Project is inactive",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    
     return project
 
 
@@ -157,7 +165,7 @@ async def validate_project_or_user_key(
         project_secret = UUID(token_value)
         project_repo = ProjectRepository(db)
         project = await project_repo.get_by_secret(project_secret)
-        if project:
+        if project and project.active:
             return project, None
     except (ValueError, Exception):
         pass
@@ -205,7 +213,7 @@ async def validate_master_or_project_key(
         project_secret = UUID(token_value)
         project_repo = ProjectRepository(db)
         project = await project_repo.get_by_secret(project_secret)
-        if project:
+        if project and project.active:
             return None, project
     except (ValueError, Exception):
         pass

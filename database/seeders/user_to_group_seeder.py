@@ -80,3 +80,4 @@ class UserToGroupSeeder(BaseSeeder):
 
         self.log(f"Created {len(relationships)} user to group relationships")
         return relationships
+

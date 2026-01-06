@@ -1,5 +1,5 @@
 """
-User permissions check service (async version with repositories).
+User permissions check service (async version with repositories and Redis caching).
 """
 import uuid
 from typing import Optional
@@ -10,6 +10,10 @@ from repositories.external_objects_repository import ExternalObjectsRepository
 from repositories.user_permissions_repository import UserPermissionsRepository
 from repositories.user_group_repository import UserGroupRepository
 from repositories.group_permissions_repository import GroupPermissionsRepository
+from config import get_settings
+from cache import get_cache, set_cache
+
+settings = get_settings()
 
 
 async def check_user_permission(
@@ -21,7 +25,7 @@ async def check_user_permission(
     required_permission: PermissionsType
 ) -> bool:
     """
-    Check if user has permission.
+    Check if user has permission (with Redis caching).
 
     Check logic:
     1. First check individual user permissions (user_permissions)
@@ -39,6 +43,16 @@ async def check_user_permission(
     Returns:
         True if permission exists, False otherwise
     """
+    # Define cache key at the beginning (used in multiple places)
+    cache_key = f"permission:{user_id}:{project_id}:{entity_id}:{item_id or 'none'}:{required_permission.value}"
+    
+    # Try cache first if enabled
+    if settings.CACHE_ENABLED:
+        cached_result = await get_cache(cache_key)
+        
+        if cached_result is not None:
+            return bool(cached_result)
+
     # Create repositories
     user_to_project_repo = UserToProjectRepository(db)
     external_objects_repo = ExternalObjectsRepository(db)
@@ -49,12 +63,18 @@ async def check_user_permission(
     # Check user-project relationship
     user_to_project = await user_to_project_repo.get_by_user_and_project(user_id, project_id)
     if not user_to_project:
-        return False
+        result = False
+        if settings.CACHE_ENABLED:
+            await set_cache(cache_key, result, expire_seconds=settings.CACHE_PERMISSION_TTL)
+        return result
 
     # Check if external object exists in this project
     external_object = await external_objects_repo.get_by_project_and_id(project_id, entity_id)
     if not external_object:
-        return False
+        result = False
+        if settings.CACHE_ENABLED:
+            await set_cache(cache_key, result, expire_seconds=settings.CACHE_PERMISSION_TTL)
+        return result
 
     # Check individual user permissions
     user_permission = await user_permissions_repo.get_by_user_and_entity(
@@ -62,21 +82,60 @@ async def check_user_permission(
     )
 
     if user_permission:
-        return _has_sufficient_permission(user_permission.permissions, required_permission)
+        result = _has_sufficient_permission(user_permission.permissions, required_permission)
+        if settings.CACHE_ENABLED:
+            await set_cache(cache_key, result, expire_seconds=settings.CACHE_PERMISSION_TTL)
+        return result
 
-    # Check permissions through user groups
+    # Check permissions through user groups (optimized: single query for all groups)
+    # Only get active groups
     user_groups = await user_group_repo.get_user_groups(user_id, project_id)
+    
+    if not user_groups:
+        result = False
+        if settings.CACHE_ENABLED:
+            await set_cache(cache_key, result, expire_seconds=settings.CACHE_PERMISSION_TTL)
+        return result
 
-    for group in user_groups:
-        group_permission = await group_permissions_repo.get_by_group_and_entity(
-            group.ID, entity_id, item_id
-        )
+    # Filter only active groups
+    active_group_ids = [group.ID for group in user_groups if group.active]
+    
+    if not active_group_ids:
+        result = False
+        if settings.CACHE_ENABLED:
+            await set_cache(cache_key, result, expire_seconds=settings.CACHE_PERMISSION_TTL)
+        return result
 
-        if group_permission:
-            if _has_sufficient_permission(group_permission.permissions, required_permission):
-                return True
+    # Get all group permissions for active user groups in one query
+    group_ids = active_group_ids
+    from sqlalchemy import select
+    from database.models import GroupPermissions
+    
+    query = select(GroupPermissions).filter(
+        GroupPermissions.group_id.in_(group_ids),
+        GroupPermissions.entity_id == entity_id
+    )
+    
+    if item_id:
+        query = query.filter(GroupPermissions.item_id == item_id)
+    else:
+        query = query.filter(GroupPermissions.item_id.is_(None))
+    
+    result_query = await db.execute(query)
+    group_permissions = result_query.scalars().all()
+    
+    # Check if any group permission is sufficient
+    for group_permission in group_permissions:
+        if _has_sufficient_permission(group_permission.permissions, required_permission):
+            result = True
+            if settings.CACHE_ENABLED:
+                await set_cache(cache_key, result, expire_seconds=settings.CACHE_PERMISSION_TTL)
+            return result
 
-    return False
+    result = False
+    if settings.CACHE_ENABLED:
+        await set_cache(cache_key, result, expire_seconds=settings.CACHE_PERMISSION_TTL)
+    return result
 
 
 def _has_sufficient_permission(

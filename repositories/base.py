@@ -155,3 +155,83 @@ class BaseRepository(Generic[ModelType]):
             select(self.model).filter(*conditions)
         )
         return result.scalar_one_or_none()
+
+    async def search(
+        self,
+        skip: int = 0,
+        limit: int = 100,
+        search: Optional[str] = None,
+        search_fields: Optional[List[str]] = None,
+        filters: Optional[dict] = None,
+        sort_by: Optional[str] = None,
+        order: str = "asc"
+    ) -> List[ModelType]:
+        """
+        Search objects with pagination, filtering, searching and sorting.
+
+        Args:
+            skip: Number of records to skip
+            limit: Maximum number of records
+            search: Search string for text fields
+            search_fields: List of field names to search in
+            filters: Dictionary of field: value filters
+            sort_by: Field name to sort by
+            order: Sort order ("asc" or "desc")
+
+        Returns:
+            List of objects
+        """
+        from sqlalchemy import or_, asc, desc
+
+        query = select(self.model)
+
+        # Apply search
+        if search and search_fields:
+            search_conditions = []
+            for field in search_fields:
+                if hasattr(self.model, field):
+                    column = getattr(self.model, field)
+                    search_conditions.append(column.ilike(f"%{search}%"))
+            if search_conditions:
+                query = query.filter(or_(*search_conditions))
+
+        # Apply filters
+        if filters:
+            for field, value in filters.items():
+                if hasattr(self.model, field) and value is not None:
+                    column = getattr(self.model, field)
+                    query = query.filter(column == value)
+
+        # Apply sorting
+        if sort_by and hasattr(self.model, sort_by):
+            column = getattr(self.model, sort_by)
+            if order.lower() == "desc":
+                query = query.order_by(desc(column))
+            else:
+                query = query.order_by(asc(column))
+        else:
+            # Default sort by ID
+            query = query.order_by(asc(self.model.ID))
+
+        # Apply pagination
+        query = query.offset(skip).limit(limit)
+
+        result = await self.session.execute(query)
+        return list(result.scalars().all())
+
+    async def count(self, *conditions) -> int:
+        """
+        Count objects by conditions.
+
+        Args:
+            *conditions: Filter conditions
+
+        Returns:
+            Count of objects
+        """
+        from sqlalchemy import func, select
+        query = select(func.count()).select_from(self.model)
+        if conditions:
+            query = query.filter(*conditions)
+        result = await self.session.execute(query)
+        return result.scalar() or 0

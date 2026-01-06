@@ -6,10 +6,13 @@ from config import get_settings
 
 settings = get_settings()
 
-# Create async engine
+# Create async engine with connection pooling
 engine = create_async_engine(
     settings.async_database_url,
-    pool_pre_ping=True,
+    pool_size=20,  # Base pool size
+    max_overflow=40,  # Maximum overflow connections
+    pool_pre_ping=True,  # Verify connections before using
+    pool_recycle=3600,  # Recycle connections after 1 hour
     echo=False,
     future=True,
 )

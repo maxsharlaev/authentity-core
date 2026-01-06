@@ -63,3 +63,4 @@ class ExternalObjectSeeder(BaseSeeder):
 
         self.log(f"Created {len(objects)} external objects")
         return objects
+

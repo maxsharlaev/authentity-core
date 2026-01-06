@@ -72,7 +72,17 @@ class IPWhitelistMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         # Only check IP whitelist for internal API routes
         if request.url.path.startswith("/api/internal"):
-            await check_ip_whitelist(request)
+            try:
+                await check_ip_whitelist(request)
+            except HTTPException as e:
+                # Re-raise HTTPException (it will be handled by FastAPI)
+                raise e
+            except Exception as e:
+                # Handle any other exceptions
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail=f"IP whitelist check failed: {str(e)}"
+                )
         
         response = await call_next(request)
         return response

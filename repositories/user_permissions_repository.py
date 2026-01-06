@@ -56,3 +56,35 @@ class UserPermissionsRepository(BaseRepository[UserPermissions]):
             List of permissions
         """
         return await self.filter(UserPermissions.user_id == user_id)
+
+    async def get_by_user_and_project(
+        self,
+        user_id: UUID,
+        project_id: UUID
+    ) -> List[UserPermissions]:
+        """
+        Get user permissions for project.
+
+        Args:
+            user_id: User ID
+            project_id: Project ID
+
+        Returns:
+            List of permissions
+        """
+        return await self.filter(
+            UserPermissions.user_id == user_id,
+            UserPermissions.project_id == project_id
+        )
+
+    async def get_by_project_id(self, project_id: UUID) -> List[UserPermissions]:
+        """
+        Get all user permissions for project.
+
+        Args:
+            project_id: Project ID
+
+        Returns:
+            List of permissions
+        """
+        return await self.filter(UserPermissions.project_id == project_id)

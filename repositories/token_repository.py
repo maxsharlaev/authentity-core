@@ -42,21 +42,19 @@ class TokenRepository(BaseRepository[Token]):
 
     async def delete_expired(self) -> int:
         """
-        Delete all expired tokens.
+        Delete all expired tokens (optimized with bulk delete).
 
         Returns:
             Number of deleted tokens
         """
+        from sqlalchemy import delete
+        
+        # Bulk delete instead of N individual deletes
         result = await self.session.execute(
-            select(Token).filter(Token.expires_at < datetime.utcnow())
+            delete(Token).filter(Token.expires_at < datetime.utcnow())
         )
-        expired_tokens = result.scalars().all()
-
-        count = 0
-        for token in expired_tokens:
-            self.session.delete(token)
-            count += 1
-
+        count = result.rowcount
+        
         if count > 0:
             await self.session.commit()
 

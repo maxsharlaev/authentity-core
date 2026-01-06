@@ -45,6 +45,13 @@ class AuthController(BaseController):
                 detail="Invalid username or password"
             )
 
+        # Check if user is active
+        if not user.active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="User account is inactive"
+            )
+
         # Check password
         if not verify_password(password, user.password):
             raise HTTPException(
@@ -58,6 +65,13 @@ class AuthController(BaseController):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Project not found"
+            )
+
+        # Check if project is active
+        if not project.active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Project is inactive"
             )
 
         # Create token
@@ -87,7 +101,7 @@ class AuthController(BaseController):
 
     async def get_user_projects(self, user_id: UUID) -> List[Project]:
         """
-        Get list of user projects.
+        Get list of user projects (optimized with JOIN).
 
         Args:
             user_id: User ID
@@ -95,19 +109,16 @@ class AuthController(BaseController):
         Returns:
             List of projects
         """
-        from repositories.user_to_project_repository import UserToProjectRepository
-        from database.models import UserToProject
+        from database.models import UserToProject, Project
+        from sqlalchemy import select
 
-        user_to_project_repo = UserToProjectRepository(self.session)
-        user_to_projects = await user_to_project_repo.filter(UserToProject.user_id == user_id)
-
-        projects = []
-        for user_to_project in user_to_projects:
-            project = await self.project_repo.get_by_id(user_to_project.project_id)
-            if project:
-                projects.append(project)
-
-        return projects
+        # Single query with JOIN instead of N+1
+        query = select(Project).join(
+            UserToProject, Project.ID == UserToProject.project_id
+        ).filter(UserToProject.user_id == user_id)
+        
+        result = await self.session.execute(query)
+        return list(result.scalars().all())
 
 
 

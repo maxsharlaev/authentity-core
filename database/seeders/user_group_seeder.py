@@ -45,6 +45,9 @@ class UserGroupSeeder(BaseSeeder):
 
         groups = []
         for data in groups_data:
+            # Ensure active is set to True by default
+            if "active" not in data:
+                data["active"] = True
             group = UserGroup(**data)
             self.session.add(group)
             groups.append(group)

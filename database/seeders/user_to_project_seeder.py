@@ -67,3 +67,4 @@ class UserToProjectSeeder(BaseSeeder):
 
         self.log(f"Created {len(relationships)} user to project relationships")
         return relationships
+

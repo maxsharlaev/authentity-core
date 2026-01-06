@@ -30,7 +30,7 @@ class UserGroupRepository(BaseRepository[UserGroup]):
 
     async def get_user_groups(self, user_id: UUID, project_id: UUID) -> List[UserGroup]:
         """
-        Get all user groups in project.
+        Get all user groups in project (only active groups).
 
         Args:
             user_id: User ID
@@ -44,7 +44,8 @@ class UserGroupRepository(BaseRepository[UserGroup]):
             .join(UserToUserGroup)
             .filter(
                 UserToUserGroup.user_id == user_id,
-                UserGroup.project_id == project_id
+                UserGroup.project_id == project_id,
+                UserGroup.active == True  # Only active groups
             )
         )
         return list(result.scalars().all())

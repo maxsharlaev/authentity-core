@@ -1,0 +1,111 @@
+# Example docker-compose.yml for using SSO service in another project
+# 
+# Usage:
+# 1. Replace 'your-registry/sso-app:latest' with your actual image
+# 2. Set environment variables in .env file
+# 3. Run: docker-compose up -d
+
+version: '3.8'
+
+services:
+  # SSO Service
+  sso:
+    image: your-registry/sso-app:latest  # Replace with your registry image
+    container_name: sso_service
+    ports:
+      - "8000:8000"
+    environment:
+      # Database connection
+      - POSTGRES_HOST=sso_postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_USER=${SSO_POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${SSO_POSTGRES_PASSWORD}
+      - POSTGRES_DB=${SSO_POSTGRES_DB:-sso_db}
+      
+      # Redis connection (optional - can be disabled)
+      - REDIS_ENABLED=${SSO_REDIS_ENABLED:-true}  # Set to false to disable Redis
+      # Redis connection (optional - can be disabled)
+      - REDIS_ENABLED=${SSO_REDIS_ENABLED:-true}  # Set to false to disable Redis
+      - REDIS_HOST=sso_redis
+      - REDIS_PORT=6379
+      - REDIS_DB=0
+      
+      # Security (REQUIRED - change these!)
+      - SECRET_KEY=${SSO_SECRET_KEY}
+      - ALGORITHM=HS256
+      - ACCESS_TOKEN_EXPIRE_MINUTES=30
+      - TOKEN_EXPIRE_HOURS=24
+      - USER_KEY_EXPIRE_HOURS=24
+      - MASTER_KEY=${SSO_MASTER_KEY}  # Required for internal API
+      
+      # Optional: Internal API IP whitelist
+      - INTERNAL_API_ALLOWED_IPS=${SSO_INTERNAL_IPS:-}
+    depends_on:
+      sso_postgres:
+        condition: service_healthy
+      # Redis is optional - remove this if REDIS_ENABLED=false
+      sso_redis:
+        condition: service_healthy
+    networks:
+      - app_network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/docs"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+
+  # PostgreSQL for SSO
+  sso_postgres:
+    image: postgres:15-alpine
+    container_name: sso_postgres
+    environment:
+      - POSTGRES_USER=${SSO_POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${SSO_POSTGRES_PASSWORD}
+      - POSTGRES_DB=${SSO_POSTGRES_DB:-sso_db}
+    volumes:
+      - sso_postgres_data:/var/lib/postgresql/data
+    networks:
+      - app_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SSO_POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Redis for SSO (optional - comment out if REDIS_ENABLED=false)
+  sso_redis:
+    image: redis:7-alpine
+    container_name: sso_redis
+    volumes:
+      - sso_redis_data:/data
+    networks:
+      - app_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Your application (example)
+  # your_app:
+  #   image: your-app:latest
+  #   depends_on:
+  #     - sso
+  #   environment:
+  #     - SSO_API_URL=http://sso:8000
+  #     - SSO_PROJECT_SECRET=${SSO_PROJECT_SECRET}
+  #   networks:
+  #     - app_network
+
+volumes:
+  sso_postgres_data:
+  sso_redis_data:
+
+networks:
+  app_network:
+    driver: bridge
+

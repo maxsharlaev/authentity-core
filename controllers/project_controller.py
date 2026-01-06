@@ -19,19 +19,23 @@ class ProjectController(BaseController[Project]):
         super().__init__(session)
         self.repository = ProjectRepository(session)
 
-    async def create_project(self, title: str) -> Project:
+    async def create_project(self, title: str, owner_id: Optional[UUID] = None, active: bool = True) -> Project:
         """
         Create a new project.
 
         Args:
             title: Project title
+            owner_id: Owner user ID (None means created by system)
+            active: Project active status (default: True)
 
         Returns:
             Created project
         """
         project = await self.repository.create(
             title=title,
-            secret=uuid.uuid4()
+            secret=uuid.uuid4(),
+            owner_id=owner_id,
+            active=active
         )
         return project
 
@@ -59,26 +63,78 @@ class ProjectController(BaseController[Project]):
         """
         return await self.repository.get_by_secret(secret)
 
-    async def list_projects(self, skip: int = 0, limit: int = 100) -> List[Project]:
+    async def list_projects(
+        self,
+        skip: int = 0,
+        limit: int = 100,
+        search: Optional[str] = None,
+        owner_id: Optional[UUID] = None,
+        filter_system_projects: bool = False,
+        sort_by: Optional[str] = None,
+        order: str = "asc"
+    ) -> List[Project]:
         """
-        Get list of all projects.
+        Get list of all projects with pagination, search and sorting.
 
         Args:
             skip: Number of records to skip
-            limit: Maximum number of records to retrieve
+            limit: Maximum number of records
+            search: Search string for title
+            owner_id: Filter by owner_id (optional)
+            filter_system_projects: Filter for system projects (owner_id is None)
+            sort_by: Field to sort by (title, ID)
+            order: Sort order (asc, desc)
 
         Returns:
             List of projects
         """
-        return await self.repository.get_all(skip=skip, limit=limit)
+        from sqlalchemy import select
+        from database.models import Project
+        
+        query = select(Project)
+        
+        # Apply owner_id filter
+        if filter_system_projects:
+            query = query.filter(Project.owner_id.is_(None))
+        elif owner_id is not None:
+            query = query.filter(Project.owner_id == owner_id)
+        
+        # Apply search filter
+        if search:
+            query = query.filter(Project.title.ilike(f"%{search}%"))
+        
+        # Apply sorting
+        from sqlalchemy import asc, desc
+        if sort_by == "title":
+            column = Project.title
+        elif sort_by == "owner":
+            column = Project.owner_id  # Sort by owner_id
+        elif sort_by == "created_at":
+            column = Project.created_at
+        elif sort_by == "ID":
+            column = Project.ID
+        else:
+            column = Project.ID  # Default
+        
+        if order.lower() == "desc":
+            query = query.order_by(desc(column))
+        else:
+            query = query.order_by(asc(column))
+        
+        # Apply pagination
+        query = query.offset(skip).limit(limit)
+        
+        result = await self.session.execute(query)
+        return list(result.scalars().all())
 
-    async def update_project(self, project_id: UUID, title: Optional[str] = None) -> Optional[Project]:
+    async def update_project(self, project_id: UUID, title: Optional[str] = None, active: Optional[bool] = None) -> Optional[Project]:
         """
         Update project.
 
         Args:
             project_id: Project ID
             title: New project title (optional)
+            active: New project active status (optional)
 
         Returns:
             Updated project or None if not found
@@ -86,6 +142,8 @@ class ProjectController(BaseController[Project]):
         update_data = {}
         if title is not None:
             update_data["title"] = title
+        if active is not None:
+            update_data["active"] = active
 
         if not update_data:
             return await self.get_project(project_id)
@@ -136,6 +194,65 @@ class ProjectController(BaseController[Project]):
                 detail="Project ID mismatch"
             )
         return project
+
+    async def get_project_stats(self, project_id: UUID) -> dict:
+        """
+        Get project statistics (users count, groups count, permissions count).
+
+        Args:
+            project_id: Project ID
+
+        Returns:
+            Dictionary with stats
+        """
+        from repositories.user_to_project_repository import UserToProjectRepository
+        from repositories.user_group_repository import UserGroupRepository
+        from repositories.external_objects_repository import ExternalObjectsRepository
+        from repositories.user_permissions_repository import UserPermissionsRepository
+        from repositories.group_permissions_repository import GroupPermissionsRepository
+        from database.models import UserToProject, UserGroup, ExternalObjects, UserPermissions, GroupPermissions
+
+        user_to_project_repo = UserToProjectRepository(self.session)
+        user_group_repo = UserGroupRepository(self.session)
+        external_objects_repo = ExternalObjectsRepository(self.session)
+        user_permissions_repo = UserPermissionsRepository(self.session)
+        group_permissions_repo = GroupPermissionsRepository(self.session)
+
+        # Count users in project
+        user_to_projects = await user_to_project_repo.filter(UserToProject.project_id == project_id)
+        users_count = len(user_to_projects)
+
+        # Count groups in project
+        groups = await user_group_repo.filter(UserGroup.project_id == project_id)
+        groups_count = len(groups)
+
+        # Count user permissions directly by project_id (more efficient with new structure)
+        user_perms = await user_permissions_repo.filter(
+            UserPermissions.project_id == project_id
+        )
+        user_permissions_count = len(user_perms)
+        
+        # Count group permissions: get all groups for project, then count their permissions
+        groups = await user_group_repo.filter(UserGroup.project_id == project_id)
+        group_ids = [group.ID for group in groups]
+        
+        group_permissions_count = 0
+        if group_ids:
+            group_perms = await group_permissions_repo.filter(
+                GroupPermissions.group_id.in_(group_ids)
+            )
+            group_permissions_count = len(group_perms)
+        
+        # Permissions count should only include group permissions
+        # User permissions are counted separately in user_permissions_count
+        permissions_count = group_permissions_count
+
+        return {
+            "users_count": users_count,
+            "groups_count": groups_count,
+            "permissions_count": permissions_count,
+            "user_permissions_count": user_permissions_count
+        }
 
 
 

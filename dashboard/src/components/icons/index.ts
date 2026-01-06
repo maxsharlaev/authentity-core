@@ -1,0 +1,6 @@
+export { default as DashboardIcon } from './DashboardIcon.vue'
+export { default as UsersIcon } from './UsersIcon.vue'
+export { default as ProjectsIcon } from './ProjectsIcon.vue'
+export { default as GroupsIcon } from './GroupsIcon.vue'
+export { default as PermissionsIcon } from './PermissionsIcon.vue'
+export { default as ExternalObjectsIcon } from './ExternalObjectsIcon.vue'

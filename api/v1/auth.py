@@ -51,13 +51,29 @@ async def logout(
 
 @router.get("/me", response_model=UserResponse)
 async def get_current_user_info(
-    user: User = Depends(get_current_user)
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
 ):
     """
     Get current user information.
     """
+    # Get project info if user belongs to a project
+    project_title = None
+    if user.project_id:
+        from repositories.project_repository import ProjectRepository
+        project_repo = ProjectRepository(db)
+        project = await project_repo.get_by_id(user.project_id)
+        if project:
+            project_title = project.title
+
     return UserResponse(
         ID=user.ID,
-        name=user.name
+        name=user.name,
+        project_id=user.project_id,
+        project_title=project_title,
+        active=user.active,
+        data=user.data,
+        created_at=user.created_at,
+        updated_at=user.updated_at
     )
 

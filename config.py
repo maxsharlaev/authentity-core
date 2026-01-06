@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     POSTGRES_DB: str = "sso_db"
 
     # Redis
+    REDIS_ENABLED: bool = True  # Enable/disable Redis (if False, caching will be disabled)
     REDIS_HOST: str = "localhost"
     REDIS_PORT: int = 6379
     REDIS_DB: int = 0
@@ -28,6 +29,11 @@ class Settings(BaseSettings):
     # Token settings
     TOKEN_EXPIRE_HOURS: int = 24
     USER_KEY_EXPIRE_HOURS: int = 24
+    
+    # Cache settings
+    CACHE_ENABLED: bool = True
+    CACHE_TOKEN_TTL: int = 3600  # 1 hour for token cache
+    CACHE_PERMISSION_TTL: int = 300  # 5 minutes for permission cache
 
     # Master key from environment (required)
     MASTER_KEY: str  # Stored in .env, NOT in database

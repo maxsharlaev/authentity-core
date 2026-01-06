@@ -41,3 +41,4 @@ class BaseSeeder(ABC):
             message: Message to log
         """
         print(f"[{self.__class__.__name__}] {message}")
+

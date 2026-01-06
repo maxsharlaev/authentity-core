@@ -45,7 +45,8 @@ class UserController(BaseController[User]):
         user = await self.user_repo.create(
             name=name,
             password=hashed_password,
-            project_id=None
+            project_id=None,
+            active=True
         )
         return user
 
@@ -74,7 +75,8 @@ class UserController(BaseController[User]):
         user = await self.user_repo.create(
             name=name,
             password=hashed_password,
-            project_id=project_id
+            project_id=project_id,
+            active=True
         )
 
         # Automatically add user to project
@@ -106,41 +108,131 @@ class UserController(BaseController[User]):
         """
         return await self.user_repo.get_by_name(name)
 
-    async def list_users(self, skip: int = 0, limit: int = 100) -> List[User]:
+    async def list_users(
+        self,
+        skip: int = 0,
+        limit: int = 100,
+        search: Optional[str] = None,
+        project_id: Optional[UUID] = None,
+        filter_zero_users: bool = False,
+        active: Optional[bool] = None,
+        sort_by: Optional[str] = None,
+        order: str = "asc"
+    ) -> List[User]:
         """
-        Get list of all users.
+        Get list of all users with pagination, search, filter and sorting.
 
         Args:
             skip: Number of records to skip
-            limit: Maximum number of records to retrieve
+            limit: Maximum number of records
+            search: Search string for name
+            project_id: Filter by project_id (UUID for project users)
+            filter_zero_users: If True, filter for zero users (project_id IS NULL)
+            active: Filter by active status (True = active, False = inactive)
+            sort_by: Field to sort by (name, ID)
+            order: Sort order (asc, desc)
 
         Returns:
             List of users
         """
-        return await self.user_repo.get_all(skip=skip, limit=limit)
+        from sqlalchemy import select, asc, desc
+        from database.models import User
+        
+        query = select(User)
+        
+        # Apply project_id filter
+        if filter_zero_users:
+            # Explicitly filter for zero users (project_id IS NULL)
+            query = query.filter(User.project_id.is_(None))
+        elif project_id is not None:
+            # Filter by specific project_id
+            query = query.filter(User.project_id == project_id)
+        
+        # Apply active filter
+        if active is not None:
+            query = query.filter(User.active == active)
+        
+        # Apply search
+        if search:
+            query = query.filter(User.name.ilike(f"%{search}%"))
+        
+        # Apply sorting
+        if sort_by == "name":
+            column = User.name
+        elif sort_by == "project":
+            column = User.project_id  # Sort by project_id
+        elif sort_by == "created_at":
+            column = User.created_at
+        elif sort_by == "ID":
+            column = User.ID
+        else:
+            column = User.ID  # Default
+        
+        if order.lower() == "desc":
+            query = query.order_by(desc(column))
+        else:
+            query = query.order_by(asc(column))
+        
+        # Apply pagination
+        query = query.offset(skip).limit(limit)
+        
+        result = await self.session.execute(query)
+        return list(result.scalars().all())
 
-    async def list_project_users(self, project_id: UUID) -> List[User]:
+    async def list_project_users(
+        self,
+        project_id: UUID,
+        skip: int = 0,
+        limit: int = 100,
+        search: Optional[str] = None,
+        sort_by: Optional[str] = None,
+        order: str = "asc"
+    ) -> List[User]:
         """
-        Get list of users in project.
+        Get list of users in project with pagination, search and sorting.
 
         Args:
             project_id: Project ID
+            skip: Number of records to skip
+            limit: Maximum number of records
+            search: Search string for name
+            sort_by: Field to sort by (name, ID)
+            order: Sort order (asc, desc)
 
         Returns:
             List of users
         """
         from database.models import UserToProject
-        user_to_projects = await self.user_to_project_repo.filter(UserToProject.project_id == project_id)
+        from sqlalchemy import select, asc, desc
 
-        users = []
-        for user_to_project in user_to_projects:
-            user = await self.user_repo.get_by_id(user_to_project.user_id)
-            if user:
-                users.append(user)
+        query = select(User).join(
+            UserToProject, User.ID == UserToProject.user_id
+        ).filter(UserToProject.project_id == project_id)
 
-        return users
+        # Apply search
+        if search:
+            query = query.filter(User.name.ilike(f"%{search}%"))
 
-    async def update_user(self, user_id: UUID, name: Optional[str] = None, password: Optional[str] = None) -> Optional[User]:
+        # Apply sorting
+        if sort_by == "name":
+            column = User.name
+        elif sort_by == "ID":
+            column = User.ID
+        else:
+            column = User.ID  # Default
+
+        if order.lower() == "desc":
+            query = query.order_by(desc(column))
+        else:
+            query = query.order_by(asc(column))
+
+        # Apply pagination
+        query = query.offset(skip).limit(limit)
+
+        result = await self.session.execute(query)
+        return list(result.scalars().all())
+
+    async def update_user(self, user_id: UUID, name: Optional[str] = None, password: Optional[str] = None, active: Optional[bool] = None, data: Optional[dict] = None) -> Optional[User]:
         """
         Update user.
 
@@ -148,6 +240,8 @@ class UserController(BaseController[User]):
             user_id: User ID
             name: New user name (optional)
             password: New user password (optional, plain text)
+            active: Active status (optional)
+            data: Metadata JSON (optional)
 
         Returns:
             Updated user or None if not found
@@ -173,6 +267,10 @@ class UserController(BaseController[User]):
             update_data["name"] = name
         if password is not None:
             update_data["password"] = get_password_hash(password)
+        if active is not None:
+            update_data["active"] = active
+        if data is not None:
+            update_data["data"] = data
 
         if not update_data:
             return user

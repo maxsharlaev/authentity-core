@@ -27,3 +27,4 @@ Set-Location $ProjectRoot
 # Run Python script with all arguments
 Write-Host "Running database reset script..."
 python scripts/reset_db.py $args
+

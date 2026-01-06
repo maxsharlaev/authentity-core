@@ -9,9 +9,6 @@ import uuid
 
 from database.session import get_db
 from database.models import Token, User
-from repositories.token_repository import TokenRepository
-from repositories.user_to_project_repository import UserToProjectRepository
-from repositories.user_repository import UserRepository
 from auth.token_service import validate_token
 
 security = HTTPBearer()
@@ -45,22 +42,22 @@ async def get_current_user(
     db: AsyncSession = Depends(get_db)
 ) -> User:
     """
-    Get current user based on token.
+    Get current user based on token (optimized with JOIN).
 
     Raises:
         HTTPException: If user not found
     """
-    user_to_project_repo = UserToProjectRepository(db)
-    user_repo = UserRepository(db)
-
-    user_to_project = await user_to_project_repo.get_by_id(token.user_to_project_id)
-    if not user_to_project:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User-to-project relationship not found"
-        )
-
-    user = await user_repo.get_by_id(user_to_project.user_id)
+    from sqlalchemy import select
+    from database.models import UserToProject, User
+    
+    # Single query with JOIN instead of 2 separate queries
+    result = await db.execute(
+        select(User)
+        .join(UserToProject, User.ID == UserToProject.user_id)
+        .filter(UserToProject.ID == token.user_to_project_id)
+    )
+    user = result.scalar_one_or_none()
+    
     if not user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -75,18 +72,25 @@ async def get_current_project_id(
     db: AsyncSession = Depends(get_db)
 ) -> uuid.UUID:
     """
-    Get current project ID based on token.
+    Get current project ID based on token (optimized).
 
     Returns:
         Project UUID
     """
-    user_to_project_repo = UserToProjectRepository(db)
-    user_to_project = await user_to_project_repo.get_by_id(token.user_to_project_id)
+    from sqlalchemy import select
+    from database.models import UserToProject
+    
+    # Direct query for project_id only
+    result = await db.execute(
+        select(UserToProject.project_id)
+        .filter(UserToProject.ID == token.user_to_project_id)
+    )
+    project_id = result.scalar_one_or_none()
 
-    if not user_to_project:
+    if not project_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User-to-project relationship not found"
         )
 
-    return user_to_project.project_id
+    return project_id

@@ -59,17 +59,60 @@ class ExternalObjectController(BaseController[ExternalObjects]):
             )
         return obj
 
-    async def list_project_external_objects(self, project_id: UUID) -> List[ExternalObjects]:
+    async def list_project_external_objects(
+        self,
+        project_id: UUID,
+        skip: int = 0,
+        limit: int = 100,
+        search: Optional[str] = None,
+        sort_by: Optional[str] = None,
+        order: str = "asc"
+    ) -> List[ExternalObjects]:
         """
-        Get list of external objects in project.
+        Get list of external objects in project with pagination, search and sorting.
 
         Args:
             project_id: Project ID
+            skip: Number of records to skip
+            limit: Maximum number of records
+            search: Search string for title
+            sort_by: Field to sort by (title, ID)
+            order: Sort order (asc, desc)
 
         Returns:
             List of external objects
         """
-        return await self.repository.get_by_project_id(project_id)
+        from sqlalchemy import select, asc, desc
+        from database.models import ExternalObjects
+
+        query = select(ExternalObjects).filter(ExternalObjects.project_id == project_id)
+
+        # Apply search
+        if search:
+            query = query.filter(ExternalObjects.title.ilike(f"%{search}%"))
+
+        # Apply sorting
+        if sort_by == "title":
+            column = ExternalObjects.title
+        elif sort_by == "project":
+            column = ExternalObjects.project_id  # Sort by project_id
+        elif sort_by == "created_at":
+            column = ExternalObjects.created_at
+        elif sort_by == "ID":
+            column = ExternalObjects.ID
+        else:
+            column = ExternalObjects.ID  # Default
+
+        if order.lower() == "desc":
+            query = query.order_by(desc(column))
+        else:
+            query = query.order_by(asc(column))
+
+        # Apply pagination
+        query = query.offset(skip).limit(limit)
+
+        result = await self.session.execute(query)
+        return list(result.scalars().all())
 
     async def update_external_object(self, obj_id: UUID, project_id: UUID, title: Optional[str] = None, data: Optional[Dict[str, Any]] = None) -> ExternalObjects:
         """

@@ -1,7 +1,7 @@
 """
 External API v1 - Information endpoints.
 """
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from database.session import get_db
 from database.models import User, Token, Project
@@ -13,7 +13,7 @@ from auth.key_validators import validate_project_key
 from schemas.project import ProjectResponse
 from schemas.auth import UserResponse
 import uuid
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 
 router = APIRouter(prefix="/api/v1", tags=["info"])
 
@@ -24,26 +24,32 @@ async def get_user_projects(
     db: AsyncSession = Depends(get_db)
 ):
     """
-    Get list of user projects.
+    Get list of user projects (optimized with JOIN).
     """
-    user_to_project_repo = UserToProjectRepository(db)
-    project_repo = ProjectRepository(db)
-
-    # Get all user-project relationships
     from database.models import UserToProject
-    user_to_projects = await user_to_project_repo.filter(UserToProject.user_id == user.ID)
+    from sqlalchemy import select
 
-    projects = []
-    for user_to_project in user_to_projects:
-        project = await project_repo.get_by_id(user_to_project.project_id)
-        if project:
-            projects.append(ProjectResponse(
-                ID=project.ID,
-                title=project.title,
-                secret=project.secret
-            ))
+    # Single query with JOIN instead of N+1
+    # Only return active projects
+    query = select(Project).join(
+        UserToProject, Project.ID == UserToProject.project_id
+    ).filter(
+        UserToProject.user_id == user.ID,
+        Project.active == True
+    )
+    
+    result = await db.execute(query)
+    projects_list = result.scalars().all()
 
-    return projects
+    return [
+        ProjectResponse(
+            ID=project.ID,
+            title=project.title,
+            secret=project.secret,
+            active=project.active
+        )
+        for project in projects_list
+    ]
 
 
 @router.get("/projects/{project_id}", response_model=ProjectResponse)
@@ -64,18 +70,33 @@ async def get_project_info(
     return ProjectResponse(
         ID=project.ID,
         title=project.title,
-        secret=project.secret
+        secret=project.secret,
+        active=project.active
     )
 
 
 @router.get("/projects/{project_id}/groups", response_model=List[dict])
 async def get_project_groups(
     project_id: uuid.UUID,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=1000),
+    search: Optional[str] = Query(None, description="Search by name"),
+    active: Optional[bool] = Query(None, description="Filter by active status"),
+    sort_by: Optional[str] = Query(None, description="Sort by field (name, created_at, ID)"),
+    order: str = Query("asc", regex="^(asc|desc)$", description="Sort order"),
     project: Project = Depends(validate_project_key),
     db: AsyncSession = Depends(get_db)
 ):
     """
-    Get list of project groups (requires project key).
+    Get list of project groups with pagination, search and sorting (requires project key).
+    
+    Query parameters:
+    - skip: Number of records to skip (default: 0)
+    - limit: Maximum number of records (default: 100, max: 1000)
+    - search: Search string for name (optional)
+    - active: Filter by active status (optional)
+    - sort_by: Field to sort by - name, created_at, ID (optional, default: created_at)
+    - order: Sort order - asc, desc (default: asc)
     """
     # Verify project key matches project_id
     if project.ID != project_id:
@@ -84,15 +105,26 @@ async def get_project_groups(
             detail="Project ID mismatch"
         )
 
-    from repositories.user_group_repository import UserGroupRepository
-    group_repo = UserGroupRepository(db)
-    groups = await group_repo.get_by_project_id(project_id)
+    from controllers.group_controller import GroupController
+    controller = GroupController(db)
+    groups = await controller.list_project_groups(
+        project_id,
+        skip=skip,
+        limit=limit,
+        search=search,
+        active=active,
+        sort_by=sort_by,
+        order=order
+    )
 
     return [
         {
             "ID": str(group.ID),
             "project_id": str(group.project_id),
-            "name": group.name
+            "name": group.name,
+            "active": group.active,
+            "created_at": group.created_at.isoformat() if group.created_at else None,
+            "updated_at": group.updated_at.isoformat() if group.updated_at else None
         }
         for group in groups
     ]

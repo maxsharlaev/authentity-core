@@ -84,9 +84,11 @@ class PermissionSeeder(BaseSeeder):
             user_project_objects = objects_by_project.get(user.project_id, [])
             if user_project_objects:
                 # User gets READ permission on first object
+                obj = user_project_objects[0]
                 perm = UserPermissions(
                     user_id=user.ID,
-                    entity_id=user_project_objects[0].ID,
+                    project_id=obj.project_id,  # Set project_id from external_object
+                    entity_id=obj.ID,
                     permissions=PermissionsType.READ,
                 )
                 self.session.add(perm)

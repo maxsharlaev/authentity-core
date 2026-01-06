@@ -33,20 +33,124 @@ class UserSeeder(BaseSeeder):
 
         # Zero users (project_id = None)
         zero_users_data = [
-            {"name": "admin", "password": get_password_hash("admin123")},
-            {"name": "superuser", "password": get_password_hash("super123")},
+            {
+                "name": "admin",
+                "password": get_password_hash("admin123"),
+                "data": {
+                    "status": "active",
+                    "tier": "premium",
+                    "verification_status": "verified",
+                    "flags": ["beta_tester", "system_admin"]
+                }
+            },
+            {
+                "name": "superuser",
+                "password": get_password_hash("super123"),
+                "data": {
+                    "status": "active",
+                    "tier": "premium",
+                    "verification_status": "verified",
+                    "flags": ["system_admin"]
+                }
+            },
         ]
 
         # Project users (8 users distributed across projects)
         project_users_data = [
-            {"name": "alice", "password": get_password_hash("alice123"), "project_id": self.projects[0].ID},
-            {"name": "bob", "password": get_password_hash("bob123"), "project_id": self.projects[0].ID},
-            {"name": "charlie", "password": get_password_hash("charlie123"), "project_id": self.projects[0].ID},
-            {"name": "diana", "password": get_password_hash("diana123"), "project_id": self.projects[1].ID},
-            {"name": "eve", "password": get_password_hash("eve123"), "project_id": self.projects[1].ID},
-            {"name": "frank", "password": get_password_hash("frank123"), "project_id": self.projects[1].ID},
-            {"name": "grace", "password": get_password_hash("grace123"), "project_id": self.projects[2].ID},
-            {"name": "henry", "password": get_password_hash("henry123"), "project_id": self.projects[2].ID},
+            {
+                "name": "alice",
+                "password": get_password_hash("alice123"),
+                "project_id": self.projects[0].ID,
+                "data": {
+                    "status": "active",
+                    "tier": "standard",
+                    "verification_status": "verified",
+                    "last_login_ip": "192.168.1.10"
+                }
+            },
+            {
+                "name": "bob",
+                "password": get_password_hash("bob123"),
+                "project_id": self.projects[0].ID,
+                "data": {
+                    "status": "active",
+                    "tier": "premium",
+                    "verification_status": "pending",
+                    "flags": ["beta_tester"]
+                }
+            },
+            {
+                "name": "charlie",
+                "password": get_password_hash("charlie123"),
+                "project_id": self.projects[0].ID,
+                "data": {
+                    "status": "suspended",
+                    "tier": "standard",
+                    "verification_status": "verified",
+                    "temp_restrictions": {
+                        "until": "2025-02-01T00:00:00",
+                        "reason": "suspicious_activity"
+                    }
+                }
+            },
+            {
+                "name": "diana",
+                "password": get_password_hash("diana123"),
+                "project_id": self.projects[1].ID,
+                "data": {
+                    "status": "active",
+                    "tier": "standard",
+                    "verification_status": "verified"
+                }
+            },
+            {
+                "name": "eve",
+                "password": get_password_hash("eve123"),
+                "project_id": self.projects[1].ID,
+                "data": {
+                    "status": "active",
+                    "tier": "premium",
+                    "verification_status": "verified",
+                    "permission_context": {
+                        "feature_flags": ["advanced_analytics", "api_access"]
+                    }
+                }
+            },
+            {
+                "name": "frank",
+                "password": get_password_hash("frank123"),
+                "project_id": self.projects[1].ID,
+                "data": {
+                    "status": "active",
+                    "tier": "standard",
+                    "verification_status": "pending"
+                }
+            },
+            {
+                "name": "grace",
+                "password": get_password_hash("grace123"),
+                "project_id": self.projects[2].ID,
+                "data": {
+                    "status": "active",
+                    "tier": "standard",
+                    "verification_status": "verified",
+                    "login_count": 42
+                }
+            },
+            {
+                "name": "henry",
+                "password": get_password_hash("henry123"),
+                "project_id": self.projects[2].ID,
+                "data": {
+                    "status": "active",
+                    "tier": "premium",
+                    "verification_status": "verified",
+                    "flags": ["beta_tester"],
+                    "permission_context": {
+                        "custom_settings": {"theme": "dark", "notifications": True}
+                    }
+                }
+            },
         ]
 
         users = []

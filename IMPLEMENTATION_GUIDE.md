@@ -160,6 +160,12 @@ Authorization: Bearer <user-key>
 ```
 POST   /api/internal/projects              - Создать проект
 GET    /api/internal/projects              - Список всех проектов
+  Query parameters:
+    - skip (int, default: 0) - Количество пропускаемых записей
+    - limit (int, default: 100, max: 1000) - Максимальное количество записей
+    - search (string, optional) - Поиск по названию (без учета регистра)
+    - sort_by (string, optional) - Сортировка по полю: title, ID (по умолчанию: ID)
+    - order (string, default: asc) - Порядок сортировки: asc, desc
 GET    /api/internal/projects/{id}         - Информация о проекте
 PUT    /api/internal/projects/{id}         - Обновить проект
 DELETE /api/internal/projects/{id}         - Удалить проект
@@ -170,6 +176,13 @@ POST   /api/internal/projects/{id}/rotate  - Ротировать секрет �
 ```
 POST   /api/internal/users                 - Создать зеро-пользователя (project_id = NULL)
 GET    /api/internal/users                 - Список всех пользователей
+  Query parameters:
+    - skip (int, default: 0) - Количество пропускаемых записей
+    - limit (int, default: 100, max: 1000) - Максимальное количество записей
+    - search (string, optional) - Поиск по имени (без учета регистра)
+    - project_id (UUID, optional) - Фильтр по project_id (None = зеро-пользователи, UUID = пользователи проекта)
+    - sort_by (string, optional) - Сортировка по полю: name, ID (по умолчанию: ID)
+    - order (string, default: asc) - Порядок сортировки: asc, desc
 GET    /api/internal/users/{id}            - Информация о пользователе
 PUT    /api/internal/users/{id}            - Обновить пользователя
 DELETE /api/internal/users/{id}            - Удалить пользователя
@@ -182,10 +195,16 @@ POST   /api/internal/projects/{id}/rotate  - Ротировать секрет �
 ```
 #### Управление пользователями проекта (ключ проекта)
 ```
-POST   /api/internal/projects/{id}/users              - Создать пользователя проекта (project_id = {id})
-GET    /api/internal/projects/{id}/users              - Список пользователей проекта
-PUT    /api/internal/projects/{id}/users/{user_id}    - Обновить пользователя проекта
-DELETE /api/internal/projects/{id}/users/{user_id}    - Удалить пользователя из проекта
+POST   /api/internal/users/projects/{id}/users              - Создать пользователя проекта (project_id = {id})
+GET    /api/internal/users/projects/{id}/users              - Список пользователей проекта
+  Query parameters:
+    - skip (int, default: 0) - Количество пропускаемых записей
+    - limit (int, default: 100, max: 1000) - Максимальное количество записей
+    - search (string, optional) - Поиск по имени (без учета регистра)
+    - sort_by (string, optional) - Сортировка по полю: name, ID (по умолчанию: ID)
+    - order (string, default: asc) - Порядок сортировки: asc, desc
+PUT    /api/internal/users/projects/{id}/users/{user_id}    - Обновить пользователя проекта
+DELETE /api/internal/users/projects/{id}/users/{user_id}    - Удалить пользователя из проекта
 ```
 
 #### Управление связями проект-пользователь (мастер-ключ или ключ проекта)
@@ -199,6 +218,12 @@ GET    /api/internal/projects/{id}/users              - Список всех п
 ```
 POST   /api/internal/projects/{id}/groups            - Создать группу
 GET    /api/internal/projects/{id}/groups             - Список групп
+  Query parameters:
+    - skip (int, default: 0) - Количество пропускаемых записей
+    - limit (int, default: 100, max: 1000) - Максимальное количество записей
+    - search (string, optional) - Поиск по имени (без учета регистра)
+    - sort_by (string, optional) - Сортировка по полю: name, ID (по умолчанию: ID)
+    - order (string, default: asc) - Порядок сортировки: asc, desc
 GET    /api/internal/projects/{id}/groups/{group_id}  - Информация о группе
 PUT    /api/internal/projects/{id}/groups/{group_id}  - Обновить группу
 DELETE /api/internal/projects/{id}/groups/{group_id}  - Удалить группу
@@ -208,6 +233,12 @@ DELETE /api/internal/projects/{id}/groups/{group_id}  - Удалить груп�
 ```
 POST   /api/internal/projects/{id}/external-objects            - Создать объект
 GET    /api/internal/projects/{id}/external-objects            - Список объектов
+  Query parameters:
+    - skip (int, default: 0) - Количество пропускаемых записей
+    - limit (int, default: 100, max: 1000) - Максимальное количество записей
+    - search (string, optional) - Поиск по названию (без учета регистра)
+    - sort_by (string, optional) - Сортировка по полю: title, ID (по умолчанию: ID)
+    - order (string, default: asc) - Порядок сортировки: asc, desc
 GET    /api/internal/projects/{id}/external-objects/{obj_id}   - Информация об объекте
 PUT    /api/internal/projects/{id}/external-objects/{obj_id}   - Обновить объект
 DELETE /api/internal/projects/{id}/external-objects/{obj_id}   - Удалить объект
@@ -217,6 +248,15 @@ DELETE /api/internal/projects/{id}/external-objects/{obj_id}   - Удалить 
 ```
 POST   /api/internal/projects/{id}/permissions              - Создать пермишшен
 GET    /api/internal/projects/{id}/permissions              - Список пермишшенов
+  Query parameters:
+    - skip (int, default: 0) - Количество пропускаемых записей
+    - limit (int, default: 100, max: 1000) - Максимальное количество записей
+    - user_id (UUID, optional) - Фильтр по user_id
+    - group_id (UUID, optional) - Фильтр по group_id
+    - entity_id (UUID, optional) - Фильтр по entity_id
+    - permissions (string, optional) - Фильтр по типу пермишшена: read, write, delete, admin
+    - sort_by (string, optional) - Сортировка по полю: entity_id, permissions, ID (по умолчанию: ID)
+    - order (string, default: asc) - Порядок сортировки: asc, desc
 PUT    /api/internal/projects/{id}/permissions/{perm_id}     - Обновить пермишшен
 DELETE /api/internal/projects/{id}/permissions/{perm_id}     - Удалить пермишшен
 ```
@@ -226,6 +266,12 @@ DELETE /api/internal/projects/{id}/permissions/{perm_id}     - Удалить п
 POST   /api/internal/projects/{id}/groups/{group_id}/users/{user_id}    - Добавить в группу
 DELETE /api/internal/projects/{id}/groups/{group_id}/users/{user_id}    - Удалить из группы
 GET    /api/internal/projects/{id}/groups/{group_id}/users              - Список пользователей группы
+  Query parameters:
+    - skip (int, default: 0) - Количество пропускаемых записей
+    - limit (int, default: 100, max: 1000) - Максимальное количество записей
+    - search (string, optional) - Поиск по имени пользователя (без учета регистра)
+    - sort_by (string, optional) - Сортировка по полю: name, ID (по умолчанию: ID)
+    - order (string, default: asc) - Порядок сортировки: asc, desc
 ```
 
 #### Управление ключами проекта (мастер-ключ)
@@ -286,7 +332,7 @@ GET    /api/v1/projects/{id}/groups           - Список групп прое
 ### Новая структура директорий
 
 ```
-sso-project/
+authentitycore/
 ├── api/
 │   ├── __init__.py
 │   ├── internal/              # Внутренний API
@@ -353,6 +399,45 @@ class User(Base):
 **Логика:**
 - `project_id = NULL` → Зеро-пользователь (может создавать проекты)
 - `project_id != NULL` → Пользователь проекта (создан в конкретном проекте)
+
+### Обновление модели UserPermissions
+
+```python
+class UserPermissions(Base):
+    """Individual user access permissions for external objects."""
+    __tablename__ = "user_permissions"
+
+    ID = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("user.ID"), nullable=False, index=True)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.ID"), nullable=False, index=True)  # Прямая связь с проектом
+    entity_id = Column(UUID(as_uuid=True), ForeignKey("external_objects.ID"), nullable=False, index=True)
+    item_id = Column(String, nullable=True)  # EK - External Key
+    permissions = Column(SQLEnum(PermissionsType), nullable=False)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    # Relationships
+    user = relationship("User", back_populates="user_permissions")
+    project = relationship("Project")  # Прямая связь с проектом
+    external_object = relationship("ExternalObjects", back_populates="user_permissions")
+
+    # Composite indexes for common queries
+    __table_args__ = (
+        Index('idx_user_permissions_user_project', 'user_id', 'project_id'),
+        Index('idx_user_permissions_user_project_entity', 'user_id', 'project_id', 'entity_id'),
+        Index('idx_user_permissions_user_project_entity_item', 'user_id', 'project_id', 'entity_id', 'item_id'),
+    )
+```
+
+**Преимущества:**
+- Прямая фильтрация по проекту без JOIN через ExternalObjects
+- Улучшенная производительность запросов
+- Упрощённая валидация целостности данных
+- Оптимизированные индексы для частых запросов
+
+**Валидация при создании:**
+- При создании UserPermissions необходимо проверить, что `external_object.project_id == project_id`
+- Это обеспечивает консистентность данных
 
 
 ---
@@ -475,6 +560,79 @@ USER_KEY_EXPIRE_HOURS=24
 # Internal API
 INTERNAL_API_ALLOWED_IPS=203.0.113.0,198.51.100.0
 ```
+
+---
+
+## Пагинация, поиск, фильтрация и сортировка
+
+Все индексные операции (GET endpoints для получения списков) во внутреннем API поддерживают следующие параметры:
+
+### Общие параметры для всех списков
+
+**Пагинация:**
+- `skip` (int, default: 0) - Количество записей для пропуска
+- `limit` (int, default: 100, max: 1000) - Максимальное количество записей в ответе
+
+**Поиск:**
+- `search` (string, optional) - Поиск по текстовым полям (без учета регистра, частичное совпадение)
+  - Для проектов: поиск по `title`
+  - Для пользователей: поиск по `name`
+  - Для групп: поиск по `name`
+  - Для внешних объектов: поиск по `title`
+
+**Сортировка:**
+- `sort_by` (string, optional) - Поле для сортировки
+  - Доступные поля зависят от сущности (см. документацию конкретного endpoint)
+  - По умолчанию: `ID`
+- `order` (string, default: `asc`) - Порядок сортировки: `asc` или `desc`
+
+**Фильтрация (где применимо):**
+- Для пользователей: `project_id` (UUID, optional) - фильтр по принадлежности к проекту
+- Для пермишшенов: `user_id`, `group_id`, `entity_id`, `permissions` (optional)
+
+### Примеры использования
+
+#### Получение списка проектов с поиском и сортировкой
+```bash
+curl -X GET "http://localhost:8000/api/internal/projects?search=analytics&sort_by=title&order=asc&skip=0&limit=50" \
+  -H "Authorization: Bearer <master-key>"
+```
+
+#### Получение списка пользователей с фильтрацией и пагинацией
+```bash
+# Получить только зеро-пользователей (project_id = NULL не передается)
+curl -X GET "http://localhost:8000/api/internal/users?skip=0&limit=100&sort_by=name&order=asc" \
+  -H "Authorization: Bearer <master-key>"
+
+# Получить пользователей конкретного проекта
+curl -X GET "http://localhost:8000/api/internal/users?project_id=<project-uuid>&skip=0&limit=100" \
+  -H "Authorization: Bearer <master-key>"
+```
+
+#### Получение списка пермишшенов с фильтрацией
+```bash
+# Получить пермишшены для конкретного пользователя
+curl -X GET "http://localhost:8000/api/internal/projects/{project_id}/permissions?user_id=<user-uuid>&skip=0&limit=100" \
+  -H "Authorization: Bearer <project-key>"
+
+# Получить пермишшены для конкретной сущности
+curl -X GET "http://localhost:8000/api/internal/projects/{project_id}/permissions?entity_id=<entity-uuid>&permissions=read" \
+  -H "Authorization: Bearer <project-key>"
+```
+
+#### Получение списка групп с поиском
+```bash
+curl -X GET "http://localhost:8000/api/internal/projects/{project_id}/groups?search=dev&sort_by=name&order=asc" \
+  -H "Authorization: Bearer <project-key>"
+```
+
+### Реализация в коде
+
+Все контроллеры используют универсальный метод `search()` из `BaseRepository`, который поддерживает:
+- Поиск по нескольким полям одновременно
+- Фильтрацию по точным значениям
+- Сортировку по любому полю модели
+- Пагинацию с ограничением максимального размера страницы
 
 ---
 
@@ -693,5 +851,5 @@ curl -X GET "http://localhost:8000/api/v1/projects/{project_id}/groups/{group_id
 
 **Версия документа:** 1.0  
 **Дата создания:** 2025
-**Автор:** SSO Project Team
+**Автор:** AuthentityCore Team
 
