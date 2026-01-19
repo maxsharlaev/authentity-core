@@ -21,6 +21,29 @@ class PermissionsType(enum.Enum):
     ADMIN = "admin"
 
 
+class AuthProviderType(enum.Enum):
+    """Authentication provider type."""
+    PASSWORD = "password"
+    OAUTH = "oauth"
+    EXTERNAL = "external"
+
+
+class AuthStatus(enum.Enum):
+    """Authentication request status."""
+    SUCCESS = "success"
+    FAILED = "failed"
+    PENDING = "pending"
+    EXPIRED = "expired"
+
+
+class TwoFactorStatus(enum.Enum):
+    """Two-factor authentication status."""
+    DISABLED = "disabled"
+    PASSED = "passed"
+    FAILED = "failed"
+    PROCESSING = "processing"
+
+
 class User(Base):
     """Users table."""
     __tablename__ = "users"
@@ -55,6 +78,7 @@ class Project(Base):
     secret = Column(UUID(as_uuid=True), nullable=False, unique=True, default=uuid.uuid4)
     owner_id = Column(UUID(as_uuid=True), ForeignKey("users.ID"), nullable=True, index=True)  # NULL means created by system
     active = Column(Boolean, nullable=False, default=True)  # Project active status
+    data = Column(JSON, nullable=True)  # Metadata: OAuth credentials, External auth config, etc.
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -63,6 +87,7 @@ class Project(Base):
     user_to_projects = relationship("UserToProject", back_populates="project", cascade="all, delete-orphan")
     user_groups = relationship("UserGroup", back_populates="project", cascade="all, delete-orphan")
     external_objects = relationship("ExternalObjects", back_populates="project", cascade="all, delete-orphan")
+    authorization_requests = relationship("AuthorizationRequest", back_populates="project", cascade="all, delete-orphan")
 
 
 class UserToProject(Base):
@@ -201,4 +226,35 @@ class UserPermissions(Base):
         Index('idx_user_permissions_user_project', 'user_id', 'project_id'),
         Index('idx_user_permissions_user_project_entity', 'user_id', 'project_id', 'entity_id'),
         Index('idx_user_permissions_user_project_entity_item', 'user_id', 'project_id', 'entity_id', 'item_id'),
+    )
+
+
+class AuthorizationRequest(Base):
+    """Authorization requests table for multi-provider authentication."""
+    __tablename__ = "authorization_requests"
+
+    ID = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    verification_id = Column(UUID(as_uuid=True), nullable=False, unique=True, index=True)
+    username = Column(String, nullable=False, index=True)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.ID"), nullable=False, index=True)
+    provider_type = Column(SQLEnum(AuthProviderType), nullable=False, index=True)
+    provider_name = Column(String, nullable=True)  # For OAuth: "google", "github", etc.
+    status = Column(SQLEnum(AuthStatus), nullable=False, default=AuthStatus.PENDING, index=True)
+    status2fa = Column(SQLEnum(TwoFactorStatus), nullable=False, default=TwoFactorStatus.DISABLED)
+    data = Column(Text, nullable=True)  # Metadata as string (for External provider)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.ID"), nullable=True, index=True)
+    ip_address = Column(String, nullable=True)  # For quota tracking
+    expires_at = Column(DateTime, nullable=False, index=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow, index=True)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    # Relationships
+    project = relationship("Project", back_populates="authorization_requests")
+    user = relationship("User")
+
+    # Composite indexes
+    __table_args__ = (
+        Index('idx_auth_req_project_status', 'project_id', 'status'),
+        Index('idx_auth_req_user_created', 'user_id', 'created_at'),
+        Index('idx_auth_req_expires', 'expires_at'),
     )

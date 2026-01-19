@@ -73,6 +73,7 @@ async def drop_all_tables():
             "user_to_project",
             "user_to_user_group",
             "token",
+            "authorization_requests",
             "user_permissions",
             "group_permissions",
             "external_objects",

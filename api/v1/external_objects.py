@@ -56,7 +56,7 @@ async def list_external_objects(
     limit: int = Query(100, ge=1, le=1000),
     search: Optional[str] = Query(None, description="Search by title"),
     sort_by: Optional[str] = Query(None, description="Sort by field (title, created_at, ID)"),
-    order: str = Query("asc", regex="^(asc|desc)$", description="Sort order"),
+    order: str = Query("asc", pattern="^(asc|desc)$", description="Sort order"),
     project: Project = Depends(validate_project_key),
     db: AsyncSession = Depends(get_db)
 ):

@@ -1,7 +1,7 @@
 """
 Schemas for projects.
 """
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from uuid import UUID
 from datetime import datetime
 from typing import Optional, List
@@ -22,6 +22,7 @@ class ProjectResponse(BaseModel):
     owner_id: Optional[UUID] = None  # NULL means created by system
     owner_name: Optional[str] = None  # Owner user name for readability
     active: Optional[bool] = True  # Project active status
+    data: Optional[dict] = None  # Metadata: OAuth credentials, External auth config, etc.
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     users_count: Optional[int] = 0
@@ -29,8 +30,7 @@ class ProjectResponse(BaseModel):
     permissions_count: Optional[int] = 0
     user_permissions_count: Optional[int] = 0
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class PaginatedProjectResponse(BaseModel):

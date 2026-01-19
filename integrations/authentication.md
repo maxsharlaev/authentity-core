@@ -4,10 +4,29 @@ This document describes authentication mechanisms in AuthentityCore.
 
 ## Overview
 
-AuthentityCore uses two types of authentication keys:
+AuthentityCore supports multiple authentication providers and uses two types of authentication keys:
 
 1. **Project Key** (Project Secret) - For project-level operations
 2. **User Key** (User Token) - For user-level operations
+
+## Authentication Providers
+
+AuthentityCore supports three types of authentication providers:
+
+### Password Provider (Default)
+- Traditional username/password authentication
+- Fast and synchronous
+- No external dependencies
+
+### OAuth Provider
+- OAuth 2.0 Authorization Code flow
+- Supports multiple providers (Google, GitHub, etc.)
+- Requires OAuth credentials in project configuration
+
+### External Provider
+- Delegates authentication to external service
+- Asynchronous flow with callback support
+- Flexible for custom authentication requirements
 
 ## Project Key
 
@@ -64,7 +83,7 @@ The User Key is a short-lived JWT token obtained through user authentication. It
 
 ### Obtaining a User Key
 
-Authenticate via the login endpoint:
+#### Password Authentication
 
 ```bash
 POST /api/v1/auth/login
@@ -73,15 +92,82 @@ Content-Type: application/json
 {
   "username": "user@example.com",
   "password": "password123",
-  "project_secret": "your-project-secret-key"
+  "project_secret": "your-project-secret-key",
+  "provider": "password"
 }
+```
+
+Response (Success):
+```json
+{
+  "status": "success",
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+}
+```
+
+Response (Pending - for async auth or 2FA):
+```json
+{
+  "status": "pending",
+  "verification_id": "uuid-here"
+}
+```
+
+Response (Failed):
+```json
+{
+  "status": "failed",
+  "message": "wrong credentials"
+}
+```
+
+#### OAuth Authentication
+
+Step 1: Get OAuth redirect URL
+```bash
+GET /api/v1/auth/oauth/{provider}/redirect?project_secret={project_secret}
+```
+
+Step 2: After user authorizes, use the code
+```bash
+POST /api/v1/auth/login
+Content-Type: application/json
+
+{
+  "username": "user@example.com",
+  "project_secret": "your-project-secret-key",
+  "provider": "oauth",
+  "provider_name": "google",
+  "auth_code": "oauth-authorization-code"
+}
+```
+
+#### External Authentication
+
+```bash
+POST /api/v1/auth/login
+Content-Type: application/json
+
+{
+  "username": "user@example.com",
+  "project_secret": "your-project-secret-key",
+  "provider": "external",
+  "data": "optional-metadata"
+}
+```
+
+#### Checking Authentication Status
+
+For pending requests, check status:
+```bash
+GET /api/v1/auth/status/{verification_id}
 ```
 
 Response:
 ```json
 {
-  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "expires_at": "2025-01-05T12:00:00Z"
+  "status": "success|pending|failed|expired",
+  "token": "..." // only if status is success
 }
 ```
 

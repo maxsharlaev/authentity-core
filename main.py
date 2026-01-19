@@ -1,6 +1,7 @@
 """
 AuthentityCore - universal authorization and permission management for other services.
 """
+import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,14 +11,48 @@ from middleware.ip_whitelist import IPWhitelistMiddleware
 from cache import close_redis
 
 
+async def cleanup_expired_auth_requests_task():
+    """Background task to clean up expired authorization requests."""
+    from database.session import AsyncSessionLocal
+    from repositories.authorization_request_repository import AuthorizationRequestRepository
+    
+    while True:
+        try:
+            async with AsyncSessionLocal() as session:
+                repo = AuthorizationRequestRepository(session)
+                await repo.invalidate_expired_pending()
+                deleted = await repo.delete_expired()
+                if deleted > 0:
+                    print(f"Cleaned up {deleted} expired auth requests")
+                await session.commit()
+        except Exception as e:
+            print(f"Error in cleanup task: {e}")
+        
+        # Run every 5 minutes
+        await asyncio.sleep(300)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
     Lifespan context manager for startup and shutdown events.
     """
     # Startup
+    from config import get_settings
+    settings = get_settings()
+    
+    # Start background cleanup task
+    cleanup_task = asyncio.create_task(cleanup_expired_auth_requests_task())
+    
     yield
+    
     # Shutdown
+    cleanup_task.cancel()
+    try:
+        await cleanup_task
+    except asyncio.CancelledError:
+        pass
+    
     await close_redis()
 
 app = FastAPI(

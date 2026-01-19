@@ -34,10 +34,28 @@ export interface Project extends BaseEntity {
   owner_id?: string | null // Owner user ID (null means created by system)
   owner_name?: string | null // Owner user name for readability
   active?: boolean // Project active status
+  data?: Record<string, any> | null // Metadata: OAuth credentials, External auth config, etc.
   users_count?: number
   groups_count?: number
   permissions_count?: number
   user_permissions_count?: number
+}
+
+// Authorization Request types
+export interface AuthorizationRequest extends BaseEntity {
+  verification_id: string
+  username: string
+  project_id: string
+  project_title?: string | null // Project title for readability
+  provider_type: string // password, oauth, external
+  provider_name?: string | null // For OAuth: "google", "github", etc.
+  status: string // success, failed, pending, expired
+  status2fa: string // disabled, passed, failed, processing
+  data?: string | null // Metadata as string (for External provider)
+  user_id?: string | null
+  user_name?: string | null // User name for readability
+  ip_address?: string | null // For quota tracking
+  expires_at: string
 }
 
 // Permission types

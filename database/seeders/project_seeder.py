@@ -31,15 +31,49 @@ class ProjectSeeder(BaseSeeder):
         self.log("Starting projects seeding...")
 
         projects_data = [
-            {"title": "E-Commerce Platform"},
-            {"title": "Content Management System"},
+            {
+                "title": "E-Commerce Platform",
+                "data": {
+                    "oauth": {
+                        "google": {
+                            "client_id": "example-google-client-id.apps.googleusercontent.com",
+                            "client_secret": "example-google-client-secret",
+                            "auth_url": "https://accounts.google.com/o/oauth2/v2/auth",
+                            "token_url": "https://oauth2.googleapis.com/token",
+                            "userinfo_url": "https://www.googleapis.com/oauth2/v2/userinfo",
+                            "redirect_uri": "http://localhost:8000/api/v1/auth/oauth/google/callback",
+                            "scope": "openid email profile"
+                        }
+                    }
+                }
+            },
+            {
+                "title": "Content Management System",
+                "data": {
+                    "oauth": {
+                        "github": {
+                            "client_id": "example-github-client-id",
+                            "client_secret": "example-github-client-secret",
+                            "auth_url": "https://github.com/login/oauth/authorize",
+                            "token_url": "https://github.com/login/oauth/access_token",
+                            "userinfo_url": "https://api.github.com/user",
+                            "redirect_uri": "http://localhost:8000/api/v1/auth/oauth/github/callback",
+                            "scope": "user:email"
+                        }
+                    }
+                }
+            },
             {"title": "Analytics Dashboard"},
         ]
 
         projects = []
         for i, data in enumerate(projects_data):
+            # Extract data field if present
+            project_data = data.pop("data", None)
             project = Project(**data)
             project.active = True  # All projects are active by default
+            if project_data:
+                project.data = project_data
             # Set owner_id for first two projects if users are available
             # Use zero users (admin, superuser) as owners
             if i < 2 and self.users:

@@ -1,5 +1,5 @@
 import { BaseApiModel } from '../base'
-import { Project, ProjectWithDetails, User, UserGroup, Permission, ExternalObject } from '../../types'
+import { Project, ProjectWithDetails, User, UserGroup, Permission, ExternalObject, AuthorizationRequest } from '../../types'
 
 export class ProjectApi extends BaseApiModel<Project> {
   constructor() {
@@ -93,6 +93,32 @@ export class ProjectApi extends BaseApiModel<Project> {
   // Update project
   async update(projectId: string, data: { title: string; active?: boolean }): Promise<Project> {
     const response = await this.api.put<Project>(`${this.endpoint}/${projectId}`, data)
+    return response.data
+  }
+
+  // Get authorization requests for project
+  async getAuthorizationRequests(
+    projectId: string,
+    params?: {
+      status?: string;
+      provider_type?: string;
+      sort_by?: string;
+      order?: 'asc' | 'desc';
+      skip?: number;
+      limit?: number;
+    }
+  ): Promise<AuthorizationRequest[]> {
+    const queryParams = new URLSearchParams()
+    if (params?.status) queryParams.append('status', params.status)
+    if (params?.provider_type) queryParams.append('provider_type', params.provider_type)
+    if (params?.sort_by) queryParams.append('sort_by', params.sort_by)
+    if (params?.order) queryParams.append('order', params.order)
+    if (params?.skip) queryParams.append('skip', params.skip.toString())
+    if (params?.limit) queryParams.append('limit', params.limit.toString())
+    
+    const queryString = queryParams.toString()
+    const url = `${this.endpoint}/${projectId}/authorization-requests${queryString ? '?' + queryString : ''}`
+    const response = await this.api.get<AuthorizationRequest[]>(url)
     return response.data
   }
 }

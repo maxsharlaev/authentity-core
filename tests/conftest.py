@@ -11,6 +11,14 @@ from main import app
 from database.models import Base
 from database.session import get_db
 from config import get_settings
+import os
+
+# Set test environment variables before importing config
+# Disable Redis for tests
+os.environ.setdefault("REDIS_ENABLED", "false")
+os.environ.setdefault("CACHE_ENABLED", "false")
+os.environ.setdefault("SECRET_KEY", "test-secret-key")
+os.environ.setdefault("MASTER_KEY", "test-master-key")
 
 
 # Test database URL (in-memory SQLite for speed)

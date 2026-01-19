@@ -61,7 +61,7 @@ async def list_users(
     limit: int = Query(100, ge=1, le=1000),
     search: Optional[str] = Query(None, description="Search by name"),
     sort_by: Optional[str] = Query(None, description="Sort by field (name, ID)"),
-    order: str = Query("asc", regex="^(asc|desc)$", description="Sort order"),
+    order: str = Query("asc", pattern="^(asc|desc)$", description="Sort order"),
     project: Project = Depends(validate_project_key),
     db: AsyncSession = Depends(get_db)
 ):

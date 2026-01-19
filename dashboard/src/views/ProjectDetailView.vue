@@ -10,7 +10,7 @@
         </svg>
         Back to Projects
       </button>
-
+      {{ activeTab }}
       <div class="flex justify-between items-start gap-4">
         <div class="flex-1 min-w-0">
           <h1 class="text-3xl font-bold text-gray-900">{{ project?.title }}</h1>
@@ -550,6 +550,112 @@
           </div>
         </div>
       </div>
+      <!-- Project Data Tab -->
+      <div v-if="activeTab === 'project-data'">
+        <div class="mb-4">
+          <h3 class="text-lg font-medium text-gray-900 mb-4">Project Data</h3>
+          <div v-if="!project || !project.data || (typeof project.data === 'object' && Object.keys(project.data).length === 0)" class="text-center py-8 text-gray-500">
+            No data is set for the project
+          </div>
+          <div v-else class="card">
+            <pre class="text-sm bg-gray-50 p-4 rounded overflow-x-auto">{{ JSON.stringify(project.data, null, 2) }}</pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- Authorization Requests Tab -->
+      <div v-if="activeTab === 'authorization-requests'">
+        <div class="mb-4">
+          <h3 class="text-lg font-medium text-gray-900 mb-4">Authorization Requests!!</h3>
+          <div v-if="isLoadingAuthRequests" class="flex justify-center py-8">
+            <svg class="animate-spin h-8 w-8 text-blue-600" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+          </div>
+          <div v-else-if="!isLoadingAuthRequests && authorizationRequests.length === 0" class="text-center py-8 text-gray-500">
+            No authorization requests found
+          </div>
+          <div v-else class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200">
+              <thead class="bg-gray-50">
+                <tr>
+                  <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Verification ID</th>
+                  <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Username</th>
+                  <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Provider</th>
+                  <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                  <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">2FA Status</th>
+                  <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">User</th>
+                  <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">IP Address</th>
+                  <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created</th>
+                  <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Expires</th>
+                </tr>
+              </thead>
+              <tbody class="bg-white divide-y divide-gray-200">
+                <tr v-for="req in authorizationRequests" :key="req.ID" class="hover:bg-gray-50">
+                  <td class="px-6 py-4 whitespace-nowrap text-sm font-mono text-gray-900">
+                    {{ req.verification_id }}
+                  </td>
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                    {{ req.username }}
+                  </td>
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                    <span class="px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">
+                      {{ req.provider_type }}
+                    </span>
+                    <span v-if="req.provider_name" class="ml-2 text-xs text-gray-500">
+                      ({{ req.provider_name }})
+                    </span>
+                  </td>
+                  <td class="px-6 py-4 whitespace-nowrap">
+                    <span class="px-2 py-1 text-xs font-semibold rounded-full"
+                      :class="{
+                        'bg-green-100 text-green-800': req.status === 'success',
+                        'bg-red-100 text-red-800': req.status === 'failed',
+                        'bg-yellow-100 text-yellow-800': req.status === 'pending',
+                        'bg-gray-100 text-gray-800': req.status === 'expired'
+                      }"
+                    >
+                      {{ req.status }}
+                    </span>
+                  </td>
+                  <td class="px-6 py-4 whitespace-nowrap">
+                    <span class="px-2 py-1 text-xs font-semibold rounded-full"
+                      :class="{
+                        'bg-gray-100 text-gray-800': req.status2fa === 'disabled',
+                        'bg-green-100 text-green-800': req.status2fa === 'passed',
+                        'bg-red-100 text-red-800': req.status2fa === 'failed',
+                        'bg-yellow-100 text-yellow-800': req.status2fa === 'processing'
+                      }"
+                    >
+                      {{ req.status2fa }}
+                    </span>
+                  </td>
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                    <router-link
+                      v-if="req.user_name && req.user_id"
+                      :to="`/users/${req.user_id}`"
+                      class="text-blue-600 hover:text-blue-800 hover:underline"
+                    >
+                      {{ req.user_name }}
+                    </router-link>
+                    <span v-else class="text-gray-500">N/A</span>
+                  </td>
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                    {{ req.ip_address || 'N/A' }}
+                  </td>
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                    {{ formatDate(req.created_at) }}
+                  </td>
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                    {{ formatDate(req.expires_at) }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Rotate Secret Confirmation Modal -->
@@ -809,6 +915,8 @@ const groups = ref<UserGroup[]>([])
 const permissions = ref<Permission[]>([])
 const userPermissions = ref<UserPermissions[]>([])
 const externalObjects = ref<ExternalObject[]>([])
+const authorizationRequests = ref<AuthorizationRequest[]>([])
+const isLoadingAuthRequests = ref(false)
 const isLoading = ref(false)
 
 // UI state
@@ -868,6 +976,8 @@ const tabs = [
   { id: 'permissions', name: 'Permissions' },
   { id: 'user-permissions', name: 'User Permissions' },
   { id: 'external-objects', name: 'External Objects' },
+  { id: 'project-data', name: 'Project Data' },
+  { id: 'authorization-requests', name: 'Authorization Requests' },
 ]
 
 // Methods
@@ -899,11 +1009,13 @@ const loadProject = async () => {
       groups.value = groupsData || []
       externalObjects.value = externalObjectsData || []
       
-      // Load permissions only for the active tab
+      // Load data only for the active tab
       if (activeTab.value === 'permissions') {
         await loadGroupPermissions()
       } else if (activeTab.value === 'user-permissions') {
         await loadUserPermissions()
+      } else if (activeTab.value === 'authorization-requests') {
+        await loadAuthorizationRequests()
       }
     } catch (error) {
       console.error('Failed to load related data:', error)
@@ -1222,11 +1334,30 @@ const loadGroupPermissions = async () => {
 }
 
 // Watch for tab changes to reload filtered data
+const loadAuthorizationRequests = async () => {
+  try {
+    isLoadingAuthRequests.value = true
+    const requests = await projectApi.getAuthorizationRequests(projectId, {
+      limit: 1000,
+      sort_by: 'created_at',
+      order: 'desc'
+    })
+    authorizationRequests.value = requests || []
+  } catch (error) {
+    console.error('Failed to load authorization requests:', error)
+    authorizationRequests.value = []
+  } finally {
+    isLoadingAuthRequests.value = false
+  }
+}
+
 watch(activeTab, (newTab) => {
   if (newTab === 'permissions') {
     loadGroupPermissions()
   } else if (newTab === 'user-permissions') {
     loadUserPermissions()
+  } else if (newTab === 'authorization-requests') {
+    loadAuthorizationRequests()
   }
 })
 

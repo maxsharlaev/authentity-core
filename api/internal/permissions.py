@@ -142,9 +142,9 @@ async def list_permissions(
     group_id: Optional[uuid.UUID] = Query(None, description="Filter by group_id"),
     entity_id: Optional[uuid.UUID] = Query(None, description="Filter by entity_id"),
     permissions: Optional[PermissionsType] = Query(None, description="Filter by permissions type"),
-    permission_type: Optional[str] = Query(None, regex="^(user|group|all)$", description="Filter by permission type: user, group, or all (default: all)"),
+    permission_type: Optional[str] = Query(None, pattern="^(user|group|all)$", description="Filter by permission type: user, group, or all (default: all)"),
     sort_by: Optional[str] = Query(None, description="Sort by field (entity_id, permissions, ID)"),
-    order: str = Query("asc", regex="^(asc|desc)$", description="Sort order"),
+    order: str = Query("asc", pattern="^(asc|desc)$", description="Sort order"),
     auth_result: tuple = Depends(validate_master_or_project_key),
     db: AsyncSession = Depends(get_db)
 ):
@@ -400,9 +400,9 @@ async def list_all_permissions(
     search: Optional[str] = Query(None, description="Search by entity title"),
     project_id: Optional[uuid.UUID] = Query(None, description="Filter by project_id"),
     permissions: Optional[PermissionsType] = Query(None, description="Filter by permissions type"),
-    permission_type: Optional[str] = Query(None, regex="^(user|group|all)$", description="Filter by permission type: user, group, or all (default: all)"),
+    permission_type: Optional[str] = Query(None, pattern="^(user|group|all)$", description="Filter by permission type: user, group, or all (default: all)"),
     sort_by: Optional[str] = Query(None, description="Sort by field (project, entity, created_at, ID)"),
-    order: str = Query("asc", regex="^(asc|desc)$", description="Sort order"),
+    order: str = Query("asc", pattern="^(asc|desc)$", description="Sort order"),
     _: bool = Depends(validate_master_key),
     db: AsyncSession = Depends(get_db)
 ):

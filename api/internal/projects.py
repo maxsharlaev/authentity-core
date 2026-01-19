@@ -9,6 +9,7 @@ from database.models import Project
 from auth.key_validators import validate_master_key, validate_project_key, validate_master_or_project_key
 from controllers.project_controller import ProjectController
 from schemas.project import ProjectCreate, ProjectResponse, PaginatedProjectResponse
+from schemas.authorization_request import AuthorizationRequestResponse
 import uuid
 
 router = APIRouter(prefix="/api/internal/projects", tags=["internal-projects"])
@@ -49,6 +50,7 @@ async def create_project(
         owner_id=project.owner_id,
         owner_name=owner_name,
         active=project.active,
+        data=project.data,
         created_at=project.created_at,
         updated_at=project.updated_at,
         users_count=stats["users_count"],
@@ -65,7 +67,7 @@ async def list_projects(
     search: Optional[str] = Query(None, description="Search by title"),
     owner_id: Optional[str] = Query(None, description="Filter by owner_id (UUID or 'null' for system projects)"),
     sort_by: Optional[str] = Query(None, description="Sort by field (title, owner, created_at, ID)"),
-    order: str = Query("asc", regex="^(asc|desc)$", description="Sort order"),
+    order: str = Query("asc", pattern="^(asc|desc)$", description="Sort order"),
     _: bool = Depends(validate_master_key),
     db: AsyncSession = Depends(get_db)
 ):
@@ -145,6 +147,7 @@ async def list_projects(
                 owner_id=project.owner_id,
                 owner_name=owner_lookup.get(str(project.owner_id)) if project.owner_id else None,
                 active=project.active,
+                data=project.data,
                 created_at=project.created_at,
                 updated_at=project.updated_at,
                 users_count=stats["users_count"],
@@ -218,6 +221,7 @@ async def get_project(
         owner_id=project.owner_id,
         owner_name=owner_name,
         active=project.active,
+        data=project.data,
         created_at=project.created_at,
         updated_at=project.updated_at,
         users_count=stats["users_count"],
@@ -282,6 +286,8 @@ async def update_project(
         secret=updated_project.secret,
         owner_id=updated_project.owner_id,
         owner_name=owner_name,
+        active=updated_project.active,
+        data=updated_project.data,
         created_at=updated_project.created_at,
         updated_at=updated_project.updated_at,
         users_count=stats["users_count"],
@@ -362,6 +368,8 @@ async def rotate_project_secret(
         secret=updated_project.secret,
         owner_id=updated_project.owner_id,
         owner_name=owner_name,
+        active=updated_project.active,
+        data=updated_project.data,
         created_at=updated_project.created_at,
         updated_at=updated_project.updated_at,
         users_count=stats["users_count"],
@@ -379,7 +387,7 @@ async def get_project_users(
     limit: int = Query(100, ge=1, le=1000),
     search: Optional[str] = Query(None, description="Search by name"),
     sort_by: Optional[str] = Query(None, description="Sort by field (name, ID)"),
-    order: str = Query("asc", regex="^(asc|desc)$", description="Sort order"),
+    order: str = Query("asc", pattern="^(asc|desc)$", description="Sort order"),
     auth_result: tuple = Depends(validate_master_or_project_key),
     db: AsyncSession = Depends(get_db)
 ):
@@ -430,3 +438,132 @@ async def get_project_users(
         for user in users
     ]
 
+
+@router.get("/{project_id}/authorization-requests", response_model=List[AuthorizationRequestResponse])
+async def list_authorization_requests(
+    project_id: uuid.UUID,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=1000),
+    status: Optional[str] = Query(None, description="Filter by status (success, failed, pending, expired)"),
+    provider_type: Optional[str] = Query(None, description="Filter by provider type (password, oauth, external)"),
+    sort_by: Optional[str] = Query(None, description="Sort by field (created_at, status, username, ID)"),
+    order: str = Query("desc", pattern="^(asc|desc)$", description="Sort order"),
+    auth_result: tuple = Depends(validate_master_or_project_key),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Get list of authorization requests for project with pagination, filtering and sorting (requires master key or project key).
+    
+    Query parameters:
+    - skip: Number of records to skip (default: 0)
+    - limit: Maximum number of records (default: 100, max: 1000)
+    - status: Filter by status (optional)
+    - provider_type: Filter by provider type (optional)
+    - sort_by: Field to sort by - created_at, status, username, ID (optional, default: created_at)
+    - order: Sort order - asc, desc (default: desc)
+    """
+    from controllers.project_controller import ProjectController
+    from repositories.authorization_request_repository import AuthorizationRequestRepository
+    from repositories.user_repository import UserRepository
+    from database.models import AuthorizationRequest, AuthStatus, AuthProviderType, User
+    from sqlalchemy import select, asc, desc
+    
+    controller = ProjectController(db)
+    master_key_valid, project = auth_result
+    
+    if master_key_valid:
+        # Master key was used - get project by ID
+        project = await controller.get_project(project_id)
+        if not project:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Project not found"
+            )
+    else:
+        # Project key was used - verify it matches
+        if project.ID != project_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Project ID mismatch"
+            )
+    
+    auth_req_repo = AuthorizationRequestRepository(db)
+    user_repo = UserRepository(db)
+    
+    # Build query
+    query = select(AuthorizationRequest).filter(AuthorizationRequest.project_id == project_id)
+    
+    # Apply filters
+    if status:
+        try:
+            status_enum = AuthStatus(status)
+            query = query.filter(AuthorizationRequest.status == status_enum)
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid status: {status}. Must be one of: success, failed, pending, expired"
+            )
+    
+    if provider_type:
+        try:
+            provider_enum = AuthProviderType(provider_type)
+            query = query.filter(AuthorizationRequest.provider_type == provider_enum)
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid provider_type: {provider_type}. Must be one of: password, oauth, external"
+            )
+    
+    # Apply sorting
+    if sort_by == "status":
+        column = AuthorizationRequest.status
+    elif sort_by == "username":
+        column = AuthorizationRequest.username
+    elif sort_by == "created_at":
+        column = AuthorizationRequest.created_at
+    elif sort_by == "ID":
+        column = AuthorizationRequest.ID
+    else:
+        column = AuthorizationRequest.created_at  # Default
+    
+    if order.lower() == "desc":
+        query = query.order_by(desc(column))
+    else:
+        query = query.order_by(asc(column))
+    
+    # Apply pagination
+    query = query.offset(skip).limit(limit)
+    
+    result = await db.execute(query)
+    auth_requests = list(result.scalars().all())
+    
+    # Get user names for readability
+    user_ids = list(set([req.user_id for req in auth_requests if req.user_id]))
+    users = []
+    if user_ids:
+        users = await user_repo.filter(User.ID.in_(user_ids))
+    user_lookup = {str(user.ID): user.name for user in users}
+    
+    # Build response
+    requests_list = []
+    for req in auth_requests:
+        requests_list.append(AuthorizationRequestResponse(
+            ID=req.ID,
+            verification_id=req.verification_id,
+            username=req.username,
+            project_id=req.project_id,
+            project_title=project.title,  # We already have the project
+            provider_type=req.provider_type.value,
+            provider_name=req.provider_name,
+            status=req.status.value,
+            status2fa=req.status2fa.value,
+            data=req.data,
+            user_id=req.user_id,
+            user_name=user_lookup.get(str(req.user_id)) if req.user_id else None,
+            ip_address=req.ip_address,
+            expires_at=req.expires_at,
+            created_at=req.created_at,
+            updated_at=req.updated_at
+        ))
+    
+    return requests_list

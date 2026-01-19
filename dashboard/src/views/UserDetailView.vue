@@ -351,15 +351,104 @@
           </table>
         </div>
       </div>
+
+      <!-- Authorization Requests Tab -->
+      <div v-if="activeTab === 'authorization-requests'">
+        <h3 class="text-lg font-medium text-gray-900 mb-4">Authorization Requests</h3>
+
+        <div v-if="isLoading" class="flex justify-center py-8">
+          <svg class="animate-spin h-8 w-8 text-blue-600" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+          </svg>
+        </div>
+        <div v-else-if="userAuthorizationRequests.length === 0" class="text-center py-8 text-gray-500">
+          No authorization requests found
+        </div>
+        <div v-else class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-gray-200">
+            <thead class="bg-gray-50">
+              <tr>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Verification ID</th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Project</th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Provider</th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">2FA Status</th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">IP Address</th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created</th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Expires</th>
+              </tr>
+            </thead>
+            <tbody class="bg-white divide-y divide-gray-200">
+              <tr v-for="req in userAuthorizationRequests" :key="req.ID" class="hover:bg-gray-50">
+                <td class="px-6 py-4 whitespace-nowrap text-sm font-mono text-gray-900">
+                  {{ req.verification_id }}
+                </td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                  <router-link
+                    v-if="req.project_id"
+                    :to="`/projects/${req.project_id}`"
+                    class="text-blue-600 hover:text-blue-800 hover:underline"
+                  >
+                    {{ req.project_title || req.project_id }}
+                  </router-link>
+                  <span v-else class="text-gray-500">N/A</span>
+                </td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                  <span class="px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">
+                    {{ req.provider_type }}
+                  </span>
+                  <span v-if="req.provider_name" class="ml-2 text-xs text-gray-500">
+                    ({{ req.provider_name }})
+                  </span>
+                </td>
+                <td class="px-6 py-4 whitespace-nowrap">
+                  <span class="px-2 py-1 text-xs font-semibold rounded-full"
+                    :class="{
+                      'bg-green-100 text-green-800': req.status === 'success',
+                      'bg-red-100 text-red-800': req.status === 'failed',
+                      'bg-yellow-100 text-yellow-800': req.status === 'pending',
+                      'bg-gray-100 text-gray-800': req.status === 'expired'
+                    }"
+                  >
+                    {{ req.status }}
+                  </span>
+                </td>
+                <td class="px-6 py-4 whitespace-nowrap">
+                  <span class="px-2 py-1 text-xs font-semibold rounded-full"
+                    :class="{
+                      'bg-gray-100 text-gray-800': req.status2fa === 'disabled',
+                      'bg-green-100 text-green-800': req.status2fa === 'passed',
+                      'bg-red-100 text-red-800': req.status2fa === 'failed',
+                      'bg-yellow-100 text-yellow-800': req.status2fa === 'processing'
+                    }"
+                  >
+                    {{ req.status2fa }}
+                  </span>
+                </td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                  {{ req.ip_address || 'N/A' }}
+                </td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                  {{ formatDate(req.created_at) }}
+                </td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                  {{ formatDate(req.expires_at) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { userApi } from '../api/models'
-import { UserWithProjects, Project, Permission, UserGroup, UserToken } from '../types'
+import { UserWithProjects, Project, Permission, UserGroup, UserToken, AuthorizationRequest } from '../types'
 
 const route = useRoute()
 const router = useRouter()
@@ -373,6 +462,7 @@ const userPermissions = ref<Permission[]>([])
 const userGroups = ref<UserGroup[]>([])
 const ownedProjects = ref<Project[]>([])
 const userTokens = ref<UserToken[]>([])
+const userAuthorizationRequests = ref<AuthorizationRequest[]>([])
 const isLoading = ref(false)
 const copiedTooltip = ref<string | null>(null)
 
@@ -385,6 +475,7 @@ const tabs = computed(() => {
     { id: 'permissions', name: 'Permissions' },
     { id: 'groups', name: 'Groups' },
     { id: 'tokens', name: 'Tokens' },
+    { id: 'authorization-requests', name: 'Authorization Requests' },
   ]
   
   // Add Ownership tab only if user has owned projects
@@ -423,6 +514,11 @@ const loadUser = async () => {
     } catch (error) {
       console.error('Failed to load tokens:', error)
       userTokens.value = []
+    }
+    
+    // Load authorization requests only if that tab is active
+    if (activeTab.value === 'authorization-requests') {
+      await loadAuthorizationRequests()
     }
   } catch (error) {
     console.error('Failed to load user:', error)
@@ -475,6 +571,29 @@ const copyToClipboard = async (text: string, tooltipId: string) => {
     document.body.removeChild(textArea)
   }
 }
+
+const loadAuthorizationRequests = async () => {
+  try {
+    isLoading.value = true
+    const requests = await userApi.getAuthorizationRequests(userId, {
+      limit: 1000,
+      sort_by: 'created_at',
+      order: 'desc'
+    })
+    userAuthorizationRequests.value = requests
+  } catch (error) {
+    console.error('Failed to load authorization requests:', error)
+    userAuthorizationRequests.value = []
+  } finally {
+    isLoading.value = false
+  }
+}
+
+watch(activeTab, (newTab) => {
+  if (newTab === 'authorization-requests') {
+    loadAuthorizationRequests()
+  }
+})
 
 onMounted(() => {
   loadUser()

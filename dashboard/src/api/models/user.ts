@@ -75,6 +75,32 @@ export class UserApi extends BaseApiModel<User> {
     const response = await this.api.get<UserToken[]>(`${this.endpoint}/${userId}/tokens`)
     return response.data
   }
+
+  // Get user's authorization requests
+  async getAuthorizationRequests(
+    userId: string,
+    params?: {
+      status?: string;
+      provider_type?: string;
+      sort_by?: string;
+      order?: 'asc' | 'desc';
+      skip?: number;
+      limit?: number;
+    }
+  ): Promise<AuthorizationRequest[]> {
+    const queryParams = new URLSearchParams()
+    if (params?.status) queryParams.append('status', params.status)
+    if (params?.provider_type) queryParams.append('provider_type', params.provider_type)
+    if (params?.sort_by) queryParams.append('sort_by', params.sort_by)
+    if (params?.order) queryParams.append('order', params.order)
+    if (params?.skip) queryParams.append('skip', params.skip.toString())
+    if (params?.limit) queryParams.append('limit', params.limit.toString())
+    
+    const queryString = queryParams.toString()
+    const url = `${this.endpoint}/${userId}/authorization-requests${queryString ? '?' + queryString : ''}`
+    const response = await this.api.get<AuthorizationRequest[]>(url)
+    return response.data
+  }
 }
 
 export const userApi = new UserApi()

@@ -104,7 +104,7 @@ async def validate_user_key(
     db: AsyncSession = Depends(get_db)
 ) -> Token:
     """
-    Validate user key (token).
+    Validate user key (JWT token).
     
     Args:
         credentials: HTTP authorization credentials
@@ -116,25 +116,17 @@ async def validate_user_key(
     Raises:
         HTTPException: If user key is invalid
     """
+    from auth.token_service import validate_token
+    
     token_value = credentials.credentials
     
-    token_repo = TokenRepository(db)
-    
-    # Check token validity
-    if not await token_repo.is_valid(token_value):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired user key",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    
-    # Get token
-    token_obj = await token_repo.get_by_token(token_value)
+    # Validate JWT token (includes signature verification and expiration check)
+    token_obj = await validate_token(db, token_value)
     
     if not token_obj:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid user key",
+            detail="Invalid or expired user key",
             headers={"WWW-Authenticate": "Bearer"},
         )
     
@@ -170,12 +162,11 @@ async def validate_project_or_user_key(
     except (ValueError, Exception):
         pass
     
-    # Try user key
-    token_repo = TokenRepository(db)
-    if await token_repo.is_valid(token_value):
-        token_obj = await token_repo.get_by_token(token_value)
-        if token_obj:
-            return None, token_obj
+    # Try user key (JWT token)
+    from auth.token_service import validate_token
+    token_obj = await validate_token(db, token_value)
+    if token_obj:
+        return None, token_obj
     
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,

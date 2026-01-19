@@ -83,7 +83,7 @@ async def get_project_groups(
     search: Optional[str] = Query(None, description="Search by name"),
     active: Optional[bool] = Query(None, description="Filter by active status"),
     sort_by: Optional[str] = Query(None, description="Sort by field (name, created_at, ID)"),
-    order: str = Query("asc", regex="^(asc|desc)$", description="Sort order"),
+    order: str = Query("asc", pattern="^(asc|desc)$", description="Sort order"),
     project: Project = Depends(validate_project_key),
     db: AsyncSession = Depends(get_db)
 ):

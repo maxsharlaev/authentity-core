@@ -94,7 +94,38 @@ ACCESS_TOKEN_EXPIRE_MINUTES=30
 
 # Token settings
 TOKEN_EXPIRE_HOURS=24
+USER_KEY_EXPIRE_HOURS=24
+
+# Cache settings
+CACHE_ENABLED=true
+CACHE_TOKEN_TTL=3600
+CACHE_PERMISSION_TTL=300
+
+# Master key (required)
+MASTER_KEY=master-key-for-development-only
+
+# Auth providers
+AUTH_DEFAULT_PROVIDER=password
+AUTH_OAUTH_DEFAULT_PROVIDER=google
+
+# External auth (optional)
+EXTERNAL_AUTH_URL=
+EXTERNAL_AUTH_CALLBACK_URL=
+EXTERNAL_AUTH_ALLOWED_IPS=
+AUTH_VERIFICATION_TTL=300
+
+# 2FA (optional)
+AUTH_2FA_URL=
+AUTH_2FA_ENABLED=false
+AUTH_2FA_CALLBACK_URL=
+
+# Quotas
+AUTH_QUOTA_PENDING_MAX=100
+AUTH_QUOTA_TOKENS_PER_HOUR=3
+AUTH_QUOTA_TOKEN_REQUEST_SECONDS=60
 ```
+
+See `.env.example` for all available configuration options.
 
 ### 4. Start Docker Containers
 
@@ -294,7 +325,13 @@ The system provides two API layers:
 ### External API (`/api/v1/*`)
 
 #### Authentication
-- `POST /api/v1/auth/login` - Login and get user token (requires project_secret)
+- `POST /api/v1/auth/login` - Universal authentication endpoint (supports password, OAuth, external providers)
+- `POST /api/v1/auth/login/password` - Legacy password login (backward compatibility)
+- `GET /api/v1/auth/status/{verification_id}` - Check authentication status
+- `POST /api/v1/auth/external/initiate` - Initiate external authentication
+- `POST /api/v1/auth/callback/external` - Callback endpoint for external auth service
+- `POST /api/v1/auth/callback/2fa` - Callback endpoint for 2FA service
+- `GET /api/v1/auth/oauth/{provider}/redirect` - Get OAuth redirect URL
 - `POST /api/v1/auth/logout` - Logout (revoke token) (requires user key)
 - `GET /api/v1/auth/me` - Get current user information (requires user key)
 - `GET /api/v1/auth/me/projects` - Get list of user's projects (requires user key)
@@ -407,14 +444,97 @@ The system provides two API layers:
 - `PUT /api/internal/projects/{project_id}/external-objects/{object_id}` - Update external object
 - `DELETE /api/internal/projects/{project_id}/external-objects/{object_id}` - Delete external object
 
+## Multiple Authentication Providers
+
+AuthentityCore supports multiple authentication providers:
+
+### 1. Password Provider (Default)
+- Traditional username/password authentication
+- Uses bcrypt for password hashing
+- Default provider if not specified
+
+### 2. OAuth Provider
+- Supports OAuth 2.0 Authorization Code flow
+- Multiple OAuth providers per project (Google, GitHub, etc.)
+- OAuth credentials stored in `Project.data["oauth"]`
+- Default OAuth provider: Google
+
+### 3. External Provider
+- Delegates authentication to external service
+- Asynchronous authentication flow
+- Supports custom metadata in requests
+- Requires `EXTERNAL_AUTH_URL` and `EXTERNAL_AUTH_CALLBACK_URL`
+
+### Authentication Flow
+
+#### Password Flow
+1. Client sends username, password, project_secret
+2. Server validates credentials
+3. Server returns token immediately (or pending if 2FA enabled)
+
+#### OAuth Flow
+1. Client requests OAuth redirect URL
+2. User authorizes with OAuth provider
+3. Client receives authorization code
+4. Client sends code to login endpoint
+5. Server exchanges code for token
+6. Server returns token (or pending if 2FA enabled)
+
+#### External Flow
+1. Client sends username, project_secret, optional data
+2. Server creates verification request
+3. Server sends request to external service
+4. Server returns `pending` status with verification_id
+5. External service processes and calls callback
+6. Client polls status endpoint or receives callback
+7. Server returns token when ready (or pending if 2FA enabled)
+
+### Two-Factor Authentication (2FA)
+
+2FA can be enabled via `AUTH_2FA_ENABLED=true` and `AUTH_2FA_URL`.
+
+When 2FA is enabled:
+- After primary authentication, status remains `pending`
+- 2FA service is called with verification_id
+- Status changes to `success` only after 2FA passes
+- 2FA status: `disabled`, `processing`, `passed`, `failed`
+
+### Quotas
+
+System enforces quotas to prevent abuse:
+- **Global pending requests**: Maximum pending auth requests system-wide
+- **Token request rate**: Minimum seconds between token requests per user
+- **Tokens per hour**: Maximum tokens issued per user per hour
+
+### Configuration
+
+OAuth credentials are stored in project's `data` field:
+
+```json
+{
+  "oauth": {
+    "google": {
+      "client_id": "...",
+      "client_secret": "...",
+      "auth_url": "https://accounts.google.com/o/oauth2/v2/auth",
+      "token_url": "https://oauth2.googleapis.com/token",
+      "userinfo_url": "https://www.googleapis.com/oauth2/v2/userinfo",
+      "redirect_uri": "...",
+      "scope": "openid email profile"
+    }
+  }
+}
+```
+
 ## Database Schema
 
 Project uses the following database schema:
 
 - **user** - System users
-- **projects** - Projects with unique secret keys
+- **projects** - Projects with unique secret keys (includes `data` field for OAuth config)
 - **user_to_project** - User-project relationship (many-to-many)
 - **tokens** - Authorization tokens
+- **authorization_requests** - Multi-provider authentication requests
 - **user_group** - User groups in projects
 - **user_to_user_group** - User-group relationship
 - **external_objects** - External objects for permission management
@@ -462,14 +582,58 @@ curl -X POST "http://localhost:8000/api/internal/users/projects/{project_id}/use
 
 ### 4. User Login (External API - Public)
 
+#### Password Authentication (Default)
+
 ```bash
 curl -X POST "http://localhost:8000/api/v1/auth/login" \
   -H "Content-Type: application/json" \
   -d '{
     "username": "projectuser",
     "password": "securepassword123",
-    "project_secret": "project-secret-uuid-here"
+    "project_secret": "project-secret-uuid-here",
+    "provider": "password"
   }'
+```
+
+#### OAuth Authentication
+
+```bash
+# First, get OAuth redirect URL
+curl -X GET "http://localhost:8000/api/v1/auth/oauth/google/redirect?project_secret=project-secret-uuid-here"
+
+# After user authorizes, use the auth code
+curl -X POST "http://localhost:8000/api/v1/auth/login" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "username": "projectuser",
+    "project_secret": "project-secret-uuid-here",
+    "provider": "oauth",
+    "provider_name": "google",
+    "auth_code": "oauth-authorization-code"
+  }'
+```
+
+#### External Authentication
+
+```bash
+curl -X POST "http://localhost:8000/api/v1/auth/login" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "username": "projectuser",
+    "project_secret": "project-secret-uuid-here",
+    "provider": "external",
+    "data": "optional-metadata"
+  }'
+```
+
+Response format:
+- **Success**: `{"status": "success", "token": "..."}`
+- **Pending**: `{"status": "pending", "verification_id": "..."}` (check status later)
+- **Failed**: `{"status": "failed", "message": "..."}`
+
+For pending requests, check status:
+```bash
+curl -X GET "http://localhost:8000/api/v1/auth/status/{verification_id}"
 ```
 
 Response contains a token (user key) that should be used in the `Authorization: Bearer <token>` header.
